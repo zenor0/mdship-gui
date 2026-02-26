@@ -1,0 +1,80 @@
+export enum ProcessStatus {
+  IDLE = 'IDLE',
+  ANALYZING = 'ANALYZING',
+  MISSING_ASSETS = 'MISSING_ASSETS',
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  ERROR = 'ERROR'
+}
+
+export type ViewState = 'GENERATOR' | 'HISTORY';
+
+export interface FileAsset {
+  id: string; // Added for list management
+  name: string;
+  size: number;
+  type: string;
+  file?: File;
+}
+
+export interface MissingAssetError {
+  path: string;
+  reason: 'not_found' | 'access_denied';
+  contextLine?: number;
+}
+
+export type ThemeOption = 'light' | 'dark' | 'system';
+export type LanguageOption = 'en' | 'zh' | 'jp';
+
+export interface DesktopSettings {
+  // General
+  theme: ThemeOption;
+  language: LanguageOption;
+  
+  // Storage
+  workspacePath: string;
+  keepHistory: boolean;
+  historyRetentionCount: number; // New
+  maxCacheSizeMB: number; // Used for current usage display
+  storageLimitGB: number; // New: Hard limit
+  
+  // Runtime (External Tools)
+  mdshipPath: string;
+  latexPath: string;
+  typstPath: string;
+  mermaidPath: string;
+  pandocPath: string;
+  enableGpuAcceleration: boolean;
+
+  // CLI Preferences
+  defaultBibliographyPath: string;
+  defaultTemplatePath: string;
+}
+
+export interface CliResponse {
+  success: boolean;
+  missingAssets: MissingAssetError[];
+  logs: string[];
+}
+
+export interface ProjectFile {
+  id: string;
+  name: string;
+  type: 'file' | 'folder';
+  extension?: string;
+  content?: string;
+  children?: ProjectFile[];
+  path: string;
+  size?: number;
+}
+
+export interface ResourceItem {
+  path: string;
+  isMissing: boolean;
+  ignored: boolean;
+  lineIndex: number;
+  matchText: string;
+  replacementAssetId?: string;
+}
+
+export type ViewMode = 'edit' | 'preview';
