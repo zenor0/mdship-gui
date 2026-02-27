@@ -40,6 +40,10 @@ interface MdshipPreflightReport {
   }>;
 }
 
+interface MdshipCheckResponse {
+  success?: boolean;
+}
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const toProjectFiles = (entries: WorkspaceFileEntry[]): ProjectFile[] =>
@@ -122,6 +126,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const [simulateSlow, setSimulateSlow] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [lastError, setLastError] = useState<string | null>(null);
+  const [runtimeReady, setRuntimeReady] = useState(false);
 
   const [workspaceDir, setWorkspaceDir] = useState<string | null>(null);
   const [packOutDir, setPackOutDir] = useState<string | null>(null);
@@ -139,6 +144,49 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       setIsDebugOpen(false);
     }
   }, [desktopSettings.enableDebugPanel]);
+
+  useEffect(() => {
+    setRuntimeReady(false);
+  }, [desktopSettings.mdshipPath]);
+
+  const ensureRuntimeReady = useCallback(async (): Promise<boolean> => {
+    if (!isTauri()) {
+      setLastError('当前是 Web 运行模式，请使用 `pnpm tauri:dev` 在桌面模式运行。');
+      return false;
+    }
+
+    if (runtimeReady) {
+      return true;
+    }
+
+    setStatusMessage('Checking runtime...');
+
+    try {
+      const { output, data } = await runMdshipJsonCommand<MdshipCheckResponse>({
+        mdshipPath: desktopSettings.mdshipPath,
+        args: ['check', '--format', 'json'],
+      });
+
+      if (!output.ok) {
+        throw new Error(output.stderr || output.stdout || 'mdship runtime check failed');
+      }
+
+      setLastError(null);
+      setRuntimeReady(true);
+      if (data?.success === false) {
+        setStatusMessage('Runtime check completed, but some dependencies are missing.');
+      } else {
+        setStatusMessage('Runtime check passed.');
+      }
+
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Runtime check failed';
+      setLastError(`Runtime check failed: ${message}`);
+      setStatusMessage('Runtime check failed');
+      return false;
+    }
+  }, [desktopSettings.mdshipPath, runtimeReady]);
 
   const startResizing = useCallback(
     (mouseDownEvent: React.MouseEvent) => {
@@ -205,6 +253,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     let active = true;
     const loadProfiles = async () => {
       try {
+        const runtimeOk = await ensureRuntimeReady();
+        if (!runtimeOk) {
+          if (!active) return;
+          setProfiles(['typst/default']);
+          setSelectedProfile('typst/default');
+          return;
+        }
+
         const { data } = await runMdshipJsonCommand<MdshipProfilesResponse>({
           mdshipPath: desktopSettings.mdshipPath,
           args: ['profiles', '--format', 'json'],
@@ -230,7 +286,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     return () => {
       active = false;
     };
-  }, [desktopSettings.mdshipPath]);
+  }, [desktopSettings.mdshipPath, ensureRuntimeReady]);
 
   useEffect(() => {
     setResources((previous) =>
@@ -414,8 +470,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const handlePackStep = async () => {
     if (!mainFile) return;
-    if (!isTauri()) {
-      setLastError('当前是 Web 运行模式，请使用 `pnpm tauri:dev` 在桌面模式运行。');
+    if (!(await ensureRuntimeReady())) {
       return;
     }
 
@@ -527,8 +582,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       setLastError('请先完成 Pack 步骤。');
       return;
     }
-    if (!isTauri()) {
-      setLastError('当前是 Web 运行模式，请使用 `pnpm tauri:dev` 在桌面模式运行。');
+    if (!(await ensureRuntimeReady())) {
       return;
     }
 
