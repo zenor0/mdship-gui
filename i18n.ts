@@ -100,11 +100,34 @@ const resources = {
           scanDoneIssuesTitle: 'Scan complete with issues',
           runtimeVerified: 'Runtime dependencies verified.',
           runtimeMissing: 'Some dependencies are missing.',
+          missingListTitle: 'Missing dependency details',
+          configuredPathLabel: 'Configured path',
+          requiredByLabel: 'Required by',
         },
         cli: {
           title: 'CLI Preferences',
           defaultBibliography: 'Default Bibliography',
           defaultTemplate: 'Default Template',
+          globalOptionsTitle: 'Global Runtime Flags',
+          configPath: 'Config File Path',
+          configPathHint: 'Maps to `--config`; leave empty to use auto config.',
+          logLevel: 'Log Level',
+          debugMode: 'Debug Logging',
+          debugModeHint: 'Enable `--debug` (overrides log level).',
+          packOptionsTitle: 'Pack Defaults',
+          packParentDepth: 'Parent Resource Search Depth',
+          packAllowMissing: 'Allow Missing Local Resources',
+          convertOptionsTitle: 'Convert Defaults',
+          convertPipeline: 'Pipeline Override',
+          convertPipelineHint: 'Maps to `--pipeline`, e.g. `mermaid,pandoc:typst,typst-compile`.',
+          keepTypstIntermediate: 'Keep Intermediate Typst',
+          logLevels: {
+            debug: 'debug',
+            info: 'info',
+            warn: 'warn',
+            error: 'error',
+            silent: 'silent',
+          },
         },
         about: {
           product: 'MDShip Pro',
@@ -185,6 +208,92 @@ const resources = {
         revealFinder: 'Reveal in Finder',
         downloadStartedTitle: 'Download started',
         downloadStartedMessage: 'Downloading {{name}}...',
+      },
+      errors: {
+        recommendationTitle: 'Recommended fixes',
+        rawOutputTitle: 'Raw error output',
+        context: {
+          scan: { title: 'Runtime scan failed' },
+          runtime: { title: 'Runtime check failed' },
+          profiles: { title: 'Profile loading failed' },
+          pack: { title: 'Pack failed' },
+          convert: { title: 'Convert failed' },
+          generic: { title: 'Command failed' },
+        },
+        kinds: {
+          binaryMissing: {
+            description: 'The mdship executable cannot be started from `{{path}}`.',
+            fixes: {
+              first: 'Verify MDShip path in Settings > Runtime.',
+              second: 'Ensure the executable exists and has permission (`chmod +x`).',
+              third: 'If installed by package manager, update path and run auto-detect again.',
+            },
+          },
+          dependencyMissing: {
+            description: 'Required dependency `{{dependency}}` is missing or not executable.',
+            fixes: {
+              first: 'Set `{{dependency}}` path in Settings > Runtime.',
+              second: 'Install `{{dependency}}` and ensure it is available in PATH.',
+              third: 'Re-run Runtime > Auto-detect All after installation.',
+            },
+          },
+          permissionDenied: {
+            description: 'Command execution was blocked by permission restrictions.',
+            fixes: {
+              first: 'Check file execute/read permission for runtime binaries.',
+              second: 'Avoid protected directories as workspace/output path.',
+              third: 'Re-run application with correct user permissions.',
+            },
+          },
+          configInvalid: {
+            description: 'CLI config cannot be read or parsed.',
+            fixes: {
+              first: 'Verify the config file path in CLI Preferences.',
+              second: 'Validate YAML/JSON syntax in the config file.',
+              third: 'Clear config path to run with default configuration.',
+            },
+          },
+          profileInvalid: {
+            description: 'Selected conversion profile is invalid or unavailable.',
+            fixes: {
+              first: 'Choose an existing profile from the profile list.',
+              second: 'Check custom profile file path and format.',
+              third: 'Run `mdship profiles --format json` to verify profile availability.',
+            },
+          },
+          fileMissing: {
+            description: 'Required input/resource file is missing.',
+            fixes: {
+              first: 'Verify all source files exist in workspace.',
+              second: 'Check output path and referenced asset paths.',
+              third: 'Use pack preflight to identify unresolved resources.',
+            },
+          },
+          flagInvalid: {
+            description: 'CLI flags are invalid or unsupported by current mdship version.',
+            fixes: {
+              first: 'Review CLI Preferences and remove incompatible options.',
+              second: 'Confirm mdship version supports configured flags.',
+              third: 'Reset CLI Preferences to defaults and try again.',
+            },
+          },
+          resourceMissing: {
+            description: 'Pack/convert detected unresolved resources.',
+            fixes: {
+              first: 'Upload or remap missing assets before conversion.',
+              second: 'Add extra resource paths in project configuration.',
+              third: 'Disable strict mode if you need warning-only behavior.',
+            },
+          },
+          unknown: {
+            description: 'Command failed with an unclassified error.',
+            fixes: {
+              first: 'Re-run with debug logging enabled in CLI Preferences.',
+              second: 'Check command output details and runtime paths.',
+              third: 'Collect raw output and report the issue with repro steps.',
+            },
+          },
+        },
       },
     },
   },
@@ -282,11 +391,34 @@ const resources = {
           scanDoneIssuesTitle: '扫描完成，但存在问题',
           runtimeVerified: '运行时依赖已验证。',
           runtimeMissing: '部分依赖缺失。',
+          missingListTitle: '缺失依赖详情',
+          configuredPathLabel: '配置路径',
+          requiredByLabel: '用途',
         },
         cli: {
           title: 'CLI 偏好',
           defaultBibliography: '默认参考文献',
           defaultTemplate: '默认模板',
+          globalOptionsTitle: '全局运行参数',
+          configPath: '配置文件路径',
+          configPathHint: '映射到 `--config`；留空则使用自动配置。',
+          logLevel: '日志级别',
+          debugMode: '调试日志',
+          debugModeHint: '启用 `--debug`（将覆盖日志级别）。',
+          packOptionsTitle: 'Pack 默认参数',
+          packParentDepth: '父目录资源搜索深度',
+          packAllowMissing: '允许缺失本地资源',
+          convertOptionsTitle: 'Convert 默认参数',
+          convertPipeline: 'Pipeline 覆盖',
+          convertPipelineHint: '映射到 `--pipeline`，例如 `mermaid,pandoc:typst,typst-compile`。',
+          keepTypstIntermediate: '保留中间 Typst 文件',
+          logLevels: {
+            debug: 'debug',
+            info: 'info',
+            warn: 'warn',
+            error: 'error',
+            silent: 'silent',
+          },
         },
         about: {
           product: 'MDShip Pro',
@@ -367,6 +499,92 @@ const resources = {
         revealFinder: '在文件管理器中显示',
         downloadStartedTitle: '开始下载',
         downloadStartedMessage: '正在下载 {{name}}...',
+      },
+      errors: {
+        recommendationTitle: '建议修复方式',
+        rawOutputTitle: '原始错误输出',
+        context: {
+          scan: { title: '运行时扫描失败' },
+          runtime: { title: '运行时检查失败' },
+          profiles: { title: '配置列表加载失败' },
+          pack: { title: 'Pack 失败' },
+          convert: { title: 'Convert 失败' },
+          generic: { title: '命令执行失败' },
+        },
+        kinds: {
+          binaryMissing: {
+            description: '无法从 `{{path}}` 启动 mdship 可执行文件。',
+            fixes: {
+              first: '请在“设置 > 运行时”中确认 MDShip 路径。',
+              second: '确认文件存在且有执行权限（`chmod +x`）。',
+              third: '若通过包管理器安装，请更新路径并重新自动检测。',
+            },
+          },
+          dependencyMissing: {
+            description: '依赖 `{{dependency}}` 缺失或不可执行。',
+            fixes: {
+              first: '在“设置 > 运行时”中设置 `{{dependency}}` 路径。',
+              second: '安装 `{{dependency}}` 并确保其在 PATH 中可访问。',
+              third: '安装后重新执行“运行时 > 全部自动检测”。',
+            },
+          },
+          permissionDenied: {
+            description: '命令执行被权限限制阻止。',
+            fixes: {
+              first: '检查运行时二进制文件的读取和执行权限。',
+              second: '避免将工作区或输出目录设置在受保护路径。',
+              third: '使用具备正确权限的用户重新运行应用。',
+            },
+          },
+          configInvalid: {
+            description: 'CLI 配置文件无法读取或解析。',
+            fixes: {
+              first: '检查 CLI 偏好中的配置文件路径是否正确。',
+              second: '校验配置文件 YAML/JSON 语法是否有效。',
+              third: '清空配置路径后使用默认配置重试。',
+            },
+          },
+          profileInvalid: {
+            description: '所选转换 profile 无效或不存在。',
+            fixes: {
+              first: '从可用列表中重新选择 profile。',
+              second: '检查自定义 profile 文件路径和格式。',
+              third: '运行 `mdship profiles --format json` 验证可用 profile。',
+            },
+          },
+          fileMissing: {
+            description: '必要输入文件或资源文件不存在。',
+            fixes: {
+              first: '确认工作区中所有输入文件都存在。',
+              second: '检查输出路径和资源引用路径是否正确。',
+              third: '使用 preflight 报告定位未解析资源。',
+            },
+          },
+          flagInvalid: {
+            description: '当前 CLI 参数无效，或 mdship 版本不支持。',
+            fixes: {
+              first: '检查 CLI 偏好，移除不兼容的参数。',
+              second: '确认当前 mdship 版本支持所配置参数。',
+              third: '先恢复 CLI 偏好默认值后重试。',
+            },
+          },
+          resourceMissing: {
+            description: 'Pack/Convert 阶段检测到未解析资源。',
+            fixes: {
+              first: '先补充或映射缺失资源后再转换。',
+              second: '为项目添加额外资源搜索路径。',
+              third: '如需仅告警可关闭严格模式。',
+            },
+          },
+          unknown: {
+            description: '命令执行失败，错误类型未识别。',
+            fixes: {
+              first: '在 CLI 偏好中启用调试日志后重试。',
+              second: '检查错误输出和运行时路径配置。',
+              third: '保留原始输出并附带复现步骤反馈问题。',
+            },
+          },
+        },
       },
     },
   },
@@ -464,11 +682,34 @@ const resources = {
           scanDoneIssuesTitle: '問題ありで完了',
           runtimeVerified: 'ランタイム依存関係を確認しました。',
           runtimeMissing: '不足している依存関係があります。',
+          missingListTitle: '不足依存関係の詳細',
+          configuredPathLabel: '設定パス',
+          requiredByLabel: '用途',
         },
         cli: {
           title: 'CLI 設定',
           defaultBibliography: '既定の文献ファイル',
           defaultTemplate: '既定のテンプレート',
+          globalOptionsTitle: 'グローバル実行オプション',
+          configPath: '設定ファイルパス',
+          configPathHint: '`--config` に対応。空欄なら自動設定を使用。',
+          logLevel: 'ログレベル',
+          debugMode: 'デバッグログ',
+          debugModeHint: '`--debug` を有効化（ログレベル指定より優先）。',
+          packOptionsTitle: 'Pack 既定値',
+          packParentDepth: '親ディレクトリ探索深度',
+          packAllowMissing: 'ローカル欠損リソースを許容',
+          convertOptionsTitle: 'Convert 既定値',
+          convertPipeline: 'パイプライン上書き',
+          convertPipelineHint: '`--pipeline` に対応。例: `mermaid,pandoc:typst,typst-compile`。',
+          keepTypstIntermediate: '中間 Typst を保持',
+          logLevels: {
+            debug: 'debug',
+            info: 'info',
+            warn: 'warn',
+            error: 'error',
+            silent: 'silent',
+          },
         },
         about: {
           product: 'MDShip Pro',
@@ -549,6 +790,92 @@ const resources = {
         revealFinder: 'ファイルマネージャーで表示',
         downloadStartedTitle: 'ダウンロード開始',
         downloadStartedMessage: '{{name}} をダウンロード中...',
+      },
+      errors: {
+        recommendationTitle: '推奨される対処',
+        rawOutputTitle: '生のエラー出力',
+        context: {
+          scan: { title: 'ランタイムスキャン失敗' },
+          runtime: { title: 'ランタイムチェック失敗' },
+          profiles: { title: 'プロファイル読み込み失敗' },
+          pack: { title: 'Pack 失敗' },
+          convert: { title: 'Convert 失敗' },
+          generic: { title: 'コマンド実行失敗' },
+        },
+        kinds: {
+          binaryMissing: {
+            description: '`{{path}}` から mdship 実行ファイルを起動できません。',
+            fixes: {
+              first: '「設定 > ランタイム」で MDShip パスを確認してください。',
+              second: '実行ファイルが存在し、実行権限があるか確認してください（`chmod +x`）。',
+              third: 'パッケージ管理で導入した場合はパス更新後に再検出してください。',
+            },
+          },
+          dependencyMissing: {
+            description: '依存 `{{dependency}}` が不足しているか実行できません。',
+            fixes: {
+              first: '「設定 > ランタイム」で `{{dependency}}` のパスを設定してください。',
+              second: '`{{dependency}}` をインストールし、PATH で参照可能にしてください。',
+              third: 'インストール後に「ランタイム > すべて自動検出」を再実行してください。',
+            },
+          },
+          permissionDenied: {
+            description: '権限不足によりコマンド実行が拒否されました。',
+            fixes: {
+              first: 'ランタイム実行ファイルの読み取り/実行権限を確認してください。',
+              second: '保護されたディレクトリを出力先/作業先に使わないでください。',
+              third: '適切な権限を持つユーザーで再実行してください。',
+            },
+          },
+          configInvalid: {
+            description: 'CLI 設定ファイルを読み込めないか、解析に失敗しました。',
+            fixes: {
+              first: 'CLI 設定の config ファイルパスを確認してください。',
+              second: '設定ファイルの YAML/JSON 構文を検証してください。',
+              third: 'config パスを空にして既定設定で再実行してください。',
+            },
+          },
+          profileInvalid: {
+            description: '指定した変換プロファイルが無効、または存在しません。',
+            fixes: {
+              first: '利用可能なプロファイルから再選択してください。',
+              second: 'カスタムプロファイルのパスと形式を確認してください。',
+              third: '`mdship profiles --format json` で利用可能プロファイルを確認してください。',
+            },
+          },
+          fileMissing: {
+            description: '必要な入力ファイルまたはリソースが見つかりません。',
+            fixes: {
+              first: 'ワークスペース内の入力ファイル存在を確認してください。',
+              second: '出力パスと参照リソースパスを確認してください。',
+              third: 'preflight レポートで未解決リソースを特定してください。',
+            },
+          },
+          flagInvalid: {
+            description: 'CLI オプションが無効か、mdship の現バージョンで未対応です。',
+            fixes: {
+              first: 'CLI 設定を見直し、非互換オプションを外してください。',
+              second: '使用中の mdship バージョンが該当フラグをサポートするか確認してください。',
+              third: 'CLI 設定を初期値に戻して再試行してください。',
+            },
+          },
+          resourceMissing: {
+            description: 'Pack/Convert で未解決リソースが検出されました。',
+            fixes: {
+              first: '不足リソースを追加またはマッピングしてから再実行してください。',
+              second: '追加のリソース検索パスを設定してください。',
+              third: '警告のみで進める場合は strict モードを無効化してください。',
+            },
+          },
+          unknown: {
+            description: '分類できないエラーでコマンドが失敗しました。',
+            fixes: {
+              first: 'CLI 設定でデバッグログを有効化して再実行してください。',
+              second: '実行ログとランタイムパス設定を確認してください。',
+              third: '再現手順と生ログを添えて問題を報告してください。',
+            },
+          },
+        },
       },
     },
   },

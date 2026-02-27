@@ -15,6 +15,13 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   mermaidPath: '/usr/local/bin/mmdc',
   pandocPath: '/usr/bin/pandoc',
   enableGpuAcceleration: true,
+  cliConfigPath: '',
+  cliLogLevel: 'info',
+  cliDebugMode: false,
+  cliPackParentDepth: 2,
+  cliPackAllowMissing: true,
+  cliConvertPipeline: '',
+  cliKeepIntermediateTypst: true,
   defaultBibliographyPath: '',
   defaultTemplatePath: ''
 };

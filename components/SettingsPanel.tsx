@@ -6,6 +6,8 @@ import { DEFAULT_DESKTOP_SETTINGS } from '../constants';
 import { isTauri, runMdshipJsonCommand } from '../services/mdshipTauri';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
+import { buildMdshipErrorAdvice } from '../services/mdshipErrorAdvisor';
+import { buildMdshipGlobalArgs } from '../services/mdshipCliArgs';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -18,12 +20,15 @@ type SettingsTab = 'general' | 'storage' | 'runtime' | 'cli' | 'about';
 
 interface MdshipCheckDependency {
   name: string;
+  configuredPath?: string;
   foundPath?: string;
   status: string;
+  reasons?: string[];
 }
 
 interface MdshipCheckResponse {
   success?: boolean;
+  missingCount?: number;
   dependencies?: MdshipCheckDependency[];
 }
 
@@ -87,18 +92,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     });
   };
 
-  const runCheck = async (): Promise<MdshipCheckResponse | null> => {
+  const runCheck = async (): Promise<{ report: MdshipCheckResponse | null }> => {
     if (!isTauri()) {
       await showAlert({
         title: t('settings.runtime.runtimeUnavailableTitle'),
         message: t('settings.runtime.runtimeUnavailableMessage'),
       });
-      return null;
+      return { report: null };
     }
 
     const { output, data } = await runMdshipJsonCommand<MdshipCheckResponse>({
       mdshipPath: localSettings.mdshipPath,
-      args: ['check', '--format', 'json'],
+      args: ['check', '--format', 'json', ...buildMdshipGlobalArgs(localSettings)],
     });
 
     if (output.binaryPath) {
@@ -109,13 +114,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       throw new Error(output.stderr || output.stdout || 'mdship check failed');
     }
 
-    return data;
+    return { report: data };
   };
 
   const handleScanPath = async (key: keyof DesktopSettings) => {
     setIsScanning(key as string);
     try {
-      const report = await runCheck();
+      const { report } = await runCheck();
       if (!report?.dependencies) return;
 
       const dependencyMap = new Map(report.dependencies.map((item) => [item.name, item]));
@@ -133,16 +138,34 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       if (dependency?.status === 'ok' && dependency.foundPath) {
         setLocalSettings((previous) => ({ ...previous, [key]: dependency.foundPath }));
       } else {
+        const advice = buildMdshipErrorAdvice({
+          t,
+          context: 'scan',
+          error: `${dependencyName} not found`,
+          mdshipPath: localSettings.mdshipPath,
+        });
+        const lines = [
+          advice.message,
+          '',
+          t('settings.runtime.missingListTitle'),
+          `${t('settings.runtime.configuredPathLabel')}: ${dependency?.configuredPath || '-'}`,
+          `${t('settings.runtime.requiredByLabel')}: ${dependency?.reasons?.join(', ') || '-'}`,
+        ];
         await showAlert({
-          title: t('settings.runtime.dependencyMissingTitle'),
-          message: t('settings.runtime.dependencyMissingMessage', { name: dependencyName }),
+          title: advice.title,
+          message: lines.join('\n'),
         });
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'scan failed';
+      const advice = buildMdshipErrorAdvice({
+        t,
+        context: 'scan',
+        error,
+        mdshipPath: localSettings.mdshipPath,
+      });
       await showAlert({
-        title: t('settings.runtime.scanFailedTitle'),
-        message,
+        title: advice.title,
+        message: advice.message,
       });
     } finally {
       setIsScanning(null);
@@ -152,18 +175,50 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const handleScanAll = async () => {
     setIsScanningAll(true);
     try {
-      const report = await runCheck();
+      const { report } = await runCheck();
       if (!report?.dependencies) return;
       applyDependencyPaths(report.dependencies);
+      const missing = report.dependencies.filter((item) => item.status !== 'ok');
+
+      if (missing.length === 0) {
+        await showAlert({
+          title: t('settings.runtime.scanDoneTitle'),
+          message: t('settings.runtime.runtimeVerified'),
+        });
+        return;
+      }
+
+      const advice = buildMdshipErrorAdvice({
+        t,
+        context: 'scan',
+        error: missing.map((item) => `${item.name} not found`).join('; '),
+        mdshipPath: localSettings.mdshipPath,
+      });
+      const dependencyLines = missing.map((item) => {
+        const reasonText = item.reasons?.join(', ') || '-';
+        return `- ${item.name}\n  ${t('settings.runtime.configuredPathLabel')}: ${item.configuredPath || '-'}\n  ${t('settings.runtime.requiredByLabel')}: ${reasonText}`;
+      });
       await showAlert({
-        title: report.success ? t('settings.runtime.scanDoneTitle') : t('settings.runtime.scanDoneIssuesTitle'),
-        message: report.success ? t('settings.runtime.runtimeVerified') : t('settings.runtime.runtimeMissing'),
+        title: t('settings.runtime.scanDoneIssuesTitle'),
+        message: [
+          t('settings.runtime.runtimeMissing'),
+          '',
+          t('settings.runtime.missingListTitle'),
+          dependencyLines.join('\n'),
+          '',
+          advice.message,
+        ].join('\n'),
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'scan failed';
+      const advice = buildMdshipErrorAdvice({
+        t,
+        context: 'scan',
+        error,
+        mdshipPath: localSettings.mdshipPath,
+      });
       await showAlert({
-        title: t('settings.runtime.scanFailedTitle'),
-        message,
+        title: advice.title,
+        message: advice.message,
       });
     } finally {
       setIsScanningAll(false);
@@ -434,43 +489,142 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       case 'cli':
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 pb-6">
-             <div className="flex items-center justify-between">
-                 <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">{t('settings.cli.title')}</h3>
-             </div>
+            <div className="space-y-4">
+              <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">{t('settings.cli.globalOptionsTitle')}</h3>
 
-             <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.configPath')}</label>
+                <input
+                  type="text"
+                  placeholder="/path/to/mdship.yaml"
+                  value={localSettings.cliConfigPath}
+                  onChange={(e) => handleChange('cliConfigPath', e.target.value)}
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                />
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.cli.configPathHint')}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                    <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultBibliography')}</label>
-                    <div className="flex gap-2">
-                        <input 
-                            type="text" 
-                            placeholder="e.g. references.bib"
-                            value={localSettings.defaultBibliographyPath}
-                            onChange={(e) => handleChange('defaultBibliographyPath', e.target.value)}
-                            className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
-                        />
-                        <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
-                            <FolderOpen className="w-4 h-4" />
-                        </Button>
-                    </div>
+                  <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.logLevel')}</label>
+                  <select
+                    value={localSettings.cliLogLevel}
+                    onChange={(e) => handleChange('cliLogLevel', e.target.value)}
+                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                  >
+                    <option value="debug">{t('settings.cli.logLevels.debug')}</option>
+                    <option value="info">{t('settings.cli.logLevels.info')}</option>
+                    <option value="warn">{t('settings.cli.logLevels.warn')}</option>
+                    <option value="error">{t('settings.cli.logLevels.error')}</option>
+                    <option value="silent">{t('settings.cli.logLevels.silent')}</option>
+                  </select>
                 </div>
-                <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-4"></div>
+
                 <div className="space-y-2">
-                    <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultTemplate')}</label>
-                    <div className="flex gap-2">
-                        <input 
-                            type="text" 
-                            placeholder="e.g. template.tex"
-                            value={localSettings.defaultTemplatePath}
-                            onChange={(e) => handleChange('defaultTemplatePath', e.target.value)}
-                            className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
-                        />
-                        <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
-                            <FolderOpen className="w-4 h-4" />
-                        </Button>
-                    </div>
+                  <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.debugMode')}</label>
+                  <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+                    <span className="text-xs text-zinc-600 dark:text-zinc-300">{t('settings.cli.debugModeHint')}</span>
+                    <input
+                      type="checkbox"
+                      checked={localSettings.cliDebugMode}
+                      onChange={(e) => handleChange('cliDebugMode', e.target.checked)}
+                      className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                    />
+                  </label>
                 </div>
-             </div>
+              </div>
+            </div>
+
+            <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
+
+            <div className="space-y-4">
+              <h3 className="text-base font-medium text-zinc-900 dark:text-zinc-100">{t('settings.cli.packOptionsTitle')}</h3>
+
+              <div className="space-y-2">
+                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.packParentDepth')}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={localSettings.cliPackParentDepth}
+                  onChange={(e) => handleChange('cliPackParentDepth', Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                />
+              </div>
+
+              <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+                <span className="text-sm text-zinc-700 dark:text-zinc-200">{t('settings.cli.packAllowMissing')}</span>
+                <input
+                  type="checkbox"
+                  checked={localSettings.cliPackAllowMissing}
+                  onChange={(e) => handleChange('cliPackAllowMissing', e.target.checked)}
+                  className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                />
+              </label>
+            </div>
+
+            <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
+
+            <div className="space-y-4">
+              <h3 className="text-base font-medium text-zinc-900 dark:text-zinc-100">{t('settings.cli.convertOptionsTitle')}</h3>
+
+              <div className="space-y-2">
+                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.convertPipeline')}</label>
+                <input
+                  type="text"
+                  value={localSettings.cliConvertPipeline}
+                  onChange={(e) => handleChange('cliConvertPipeline', e.target.value)}
+                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                />
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.cli.convertPipelineHint')}</p>
+              </div>
+
+              <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+                <span className="text-sm text-zinc-700 dark:text-zinc-200">{t('settings.cli.keepTypstIntermediate')}</span>
+                <input
+                  type="checkbox"
+                  checked={localSettings.cliKeepIntermediateTypst}
+                  onChange={(e) => handleChange('cliKeepIntermediateTypst', e.target.checked)}
+                  className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                />
+              </label>
+            </div>
+
+            <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
+
+            <div className="space-y-4">
+              <h3 className="text-base font-medium text-zinc-900 dark:text-zinc-100">{t('settings.cli.title')}</h3>
+              <div className="space-y-2">
+                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultBibliography')}</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="e.g. references.bib"
+                    value={localSettings.defaultBibliographyPath}
+                    onChange={(e) => handleChange('defaultBibliographyPath', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                  />
+                  <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
+                    <FolderOpen className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultTemplate')}</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="e.g. template.tex"
+                    value={localSettings.defaultTemplatePath}
+                    onChange={(e) => handleChange('defaultTemplatePath', e.target.value)}
+                    className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                  />
+                  <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
+                    <FolderOpen className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
           </div>
         );
       

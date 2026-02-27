@@ -25,6 +25,7 @@ export interface MissingAssetError {
 
 export type ThemeOption = 'light' | 'dark' | 'system';
 export type LanguageOption = 'system' | 'en' | 'zh' | 'ja';
+export type LogLevelOption = 'debug' | 'info' | 'warn' | 'error' | 'silent';
 
 export interface DesktopSettings {
   // General
@@ -48,6 +49,13 @@ export interface DesktopSettings {
   enableGpuAcceleration: boolean;
 
   // CLI Preferences
+  cliConfigPath: string;
+  cliLogLevel: LogLevelOption;
+  cliDebugMode: boolean;
+  cliPackParentDepth: number;
+  cliPackAllowMissing: boolean;
+  cliConvertPipeline: string;
+  cliKeepIntermediateTypst: boolean;
   defaultBibliographyPath: string;
   defaultTemplatePath: string;
 }

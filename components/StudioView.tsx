@@ -18,6 +18,8 @@ import { ConfigurationPanel } from './studio/ConfigurationPanel';
 import { ArtifactsPanel } from './studio/ArtifactsPanel';
 import { Toolbar } from './studio/Toolbar';
 import { useTranslation } from 'react-i18next';
+import { buildMdshipGlobalArgs } from '../services/mdshipCliArgs';
+import { buildMdshipErrorAdvice } from '../services/mdshipErrorAdvisor';
 
 interface StudioViewProps {
   onShip: () => void;
@@ -149,7 +151,12 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   useEffect(() => {
     setRuntimeReady(false);
-  }, [desktopSettings.mdshipPath]);
+  }, [desktopSettings.mdshipPath, desktopSettings.cliConfigPath, desktopSettings.cliDebugMode, desktopSettings.cliLogLevel]);
+
+  const withGlobalArgs = useCallback(
+    (args: string[]): string[] => [...args, ...buildMdshipGlobalArgs(desktopSettings)],
+    [desktopSettings],
+  );
 
   const ensureRuntimeReady = useCallback(async (): Promise<boolean> => {
     if (!isTauri()) {
@@ -166,7 +173,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     try {
       const { output, data } = await runMdshipJsonCommand<MdshipCheckResponse>({
         mdshipPath: desktopSettings.mdshipPath,
-        args: ['check', '--format', 'json'],
+        args: withGlobalArgs(['check', '--format', 'json']),
       });
 
       if (!output.ok) {
@@ -183,12 +190,17 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Runtime check failed';
-      setLastError(t('studio.runtimeCheckError', { message }));
+      const advice = buildMdshipErrorAdvice({
+        t,
+        context: 'runtime',
+        error,
+        mdshipPath: desktopSettings.mdshipPath,
+      });
+      setLastError(advice.message);
       setStatusMessage(t('studio.status.runtimeFailed'));
       return false;
     }
-  }, [desktopSettings.mdshipPath, runtimeReady, t]);
+  }, [desktopSettings.mdshipPath, runtimeReady, t, withGlobalArgs]);
 
   const startResizing = useCallback(
     (mouseDownEvent: React.MouseEvent) => {
@@ -265,7 +277,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
         const { data } = await runMdshipJsonCommand<MdshipProfilesResponse>({
           mdshipPath: desktopSettings.mdshipPath,
-          args: ['profiles', '--format', 'json'],
+          args: withGlobalArgs(['profiles', '--format', 'json']),
         });
 
         const typstProfiles = (data?.profiles || [])
@@ -276,10 +288,17 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         if (!active) return;
         setProfiles(nextProfiles);
         setSelectedProfile((current) => (nextProfiles.includes(current) ? current : nextProfiles[0]));
-      } catch {
+      } catch (error) {
         if (!active) return;
         setProfiles(['typst/default']);
         setSelectedProfile('typst/default');
+        const advice = buildMdshipErrorAdvice({
+          t,
+          context: 'profiles',
+          error,
+          mdshipPath: desktopSettings.mdshipPath,
+        });
+        setLastError(advice.message);
       }
     };
 
@@ -288,7 +307,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     return () => {
       active = false;
     };
-  }, [desktopSettings.mdshipPath, ensureRuntimeReady]);
+  }, [desktopSettings.mdshipPath, ensureRuntimeReady, t, withGlobalArgs]);
 
   useEffect(() => {
     setResources((previous) =>
@@ -518,6 +537,9 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         nextPackOutDir,
         '--preflight',
         '--strict',
+        '--parent-depth',
+        String(desktopSettings.cliPackParentDepth),
+        `--allow-missing=${desktopSettings.cliPackAllowMissing ? 'true' : 'false'}`,
         '--report-out',
         reportPath,
       ];
@@ -542,6 +564,8 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         args.push('--resource-map', `${resource.path}=${mapped.path}`);
       });
 
+      args.push(...buildMdshipGlobalArgs(desktopSettings));
+
       setStatusMessage(t('studio.status.runningPack'));
       const output = await runMdshipCommand({
         mdshipPath: desktopSettings.mdshipPath,
@@ -564,6 +588,15 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
       await refreshWorkspaceFiles(workspace.workspaceDir);
 
+      if (report?.success === false) {
+        const missing = (report.missingResources || [])
+          .map((item) => item.original)
+          .filter((value): value is string => Boolean(value));
+        if (missing.length > 0) {
+          throw new Error(`missing resources: ${missing.join(', ')}`);
+        }
+      }
+
       if (!output.ok || report?.success === false) {
         throw new Error(output.stderr || output.stdout || 'mdship pack failed');
       }
@@ -571,8 +604,13 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       setViewMode('preview');
       setStatusMessage(t('studio.status.packReady'));
     } catch (error) {
-      const message = error instanceof Error ? error.message : t('studio.status.packFailed');
-      setLastError(message);
+      const advice = buildMdshipErrorAdvice({
+        t,
+        context: 'pack',
+        error,
+        mdshipPath: desktopSettings.mdshipPath,
+      });
+      setLastError(advice.message);
       setStatusMessage(t('studio.status.packFailed'));
     } finally {
       setIsPacking(false);
@@ -618,10 +656,13 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         'pdf',
         '--typst-compile-out',
         pdfOutputPath,
-        '--typst-compile-keep',
         '--resource-path',
         packOutDir,
       ];
+
+      if (desktopSettings.cliKeepIntermediateTypst) {
+        args.push('--typst-compile-keep');
+      }
 
       if (desktopSettings.pandocPath.trim()) {
         args.push('--pandoc', desktopSettings.pandocPath.trim());
@@ -632,6 +673,11 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       if (desktopSettings.mermaidPath.trim()) {
         args.push('--mermaid-mmdc', desktopSettings.mermaidPath.trim());
       }
+      if (desktopSettings.cliConvertPipeline.trim()) {
+        args.push('--pipeline', desktopSettings.cliConvertPipeline.trim());
+      }
+
+      args.push(...buildMdshipGlobalArgs(desktopSettings));
 
       const output = await runMdshipCommand({
         mdshipPath: desktopSettings.mdshipPath,
@@ -649,8 +695,13 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       );
       setStatusMessage(t('studio.status.convertComplete', { name: safeOutputName }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : t('studio.status.convertFailed');
-      setLastError(message);
+      const advice = buildMdshipErrorAdvice({
+        t,
+        context: 'convert',
+        error,
+        mdshipPath: desktopSettings.mdshipPath,
+      });
+      setLastError(advice.message);
       setStatusMessage(t('studio.status.convertFailed'));
     } finally {
       setIsConverting(false);
@@ -891,7 +942,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                       {lastError ? (
                         <div className="flex items-start gap-2 text-red-600 dark:text-red-400">
                           <AlertTriangle className="w-3.5 h-3.5 mt-0.5" />
-                          <span className="break-all">{lastError}</span>
+                          <span className="whitespace-pre-wrap break-words">{lastError}</span>
                         </div>
                       ) : (
                         <span className="text-zinc-500 dark:text-zinc-400">{statusMessage}</span>
