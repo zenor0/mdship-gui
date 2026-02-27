@@ -4,6 +4,7 @@ import { Button } from './Button';
 import { X, Monitor, HardDrive, Cpu, Palette, Globe, FolderOpen, RefreshCcw, Info, Github, ExternalLink, Trash2, RotateCcw, Sun, Moon, Laptop, Terminal } from 'lucide-react';
 import { DEFAULT_DESKTOP_SETTINGS } from '../constants';
 import { isTauri, runMdshipJsonCommand } from '../services/mdshipTauri';
+import { useDialog } from './DialogProvider';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   settings,
   onSave
 }) => {
+  const { showAlert, showConfirm } = useDialog();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [localSettings, setLocalSettings] = useState<DesktopSettings>(settings);
   const [isScanning, setIsScanning] = useState<string | null>(null); 
@@ -48,9 +50,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     onClose();
   };
 
-  const handleRestoreDefaults = () => {
-    if(confirm('Are you sure you want to restore all settings to default? This cannot be undone.')) {
-        setLocalSettings(DEFAULT_DESKTOP_SETTINGS);
+  const handleRestoreDefaults = async () => {
+    const confirmed = await showConfirm({
+      title: 'Restore default settings?',
+      message: 'This will reset all local configuration and cannot be undone.',
+      confirmText: 'Restore',
+      cancelText: 'Keep Current',
+    });
+    if (confirmed) {
+      setLocalSettings(DEFAULT_DESKTOP_SETTINGS);
     }
   };
 
@@ -79,7 +87,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   const runCheck = async (): Promise<MdshipCheckResponse | null> => {
     if (!isTauri()) {
-      alert('Web 模式无法调用 mdship 二进制，请使用 `pnpm tauri:dev`。');
+      await showAlert({
+        title: 'Runtime unavailable',
+        message: 'Web mode cannot call the mdship binary. Please run with `pnpm tauri:dev`.',
+      });
       return null;
     }
 
@@ -120,11 +131,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       if (dependency?.status === 'ok' && dependency.foundPath) {
         setLocalSettings((previous) => ({ ...previous, [key]: dependency.foundPath }));
       } else {
-        alert(`${dependencyName} not found from mdship check`);
+        await showAlert({
+          title: 'Dependency not found',
+          message: `${dependencyName} was not found from mdship check.`,
+        });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'scan failed';
-      alert(message);
+      await showAlert({
+        title: 'Scan failed',
+        message,
+      });
     } finally {
       setIsScanning(null);
     }
@@ -136,10 +153,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       const report = await runCheck();
       if (!report?.dependencies) return;
       applyDependencyPaths(report.dependencies);
-      alert(report.success ? 'Runtime dependencies verified.' : 'Some dependencies are missing.');
+      await showAlert({
+        title: report.success ? 'Scan complete' : 'Scan complete with issues',
+        message: report.success ? 'Runtime dependencies verified.' : 'Some dependencies are missing.',
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'scan failed';
-      alert(message);
+      await showAlert({
+        title: 'Scan failed',
+        message,
+      });
     } finally {
       setIsScanningAll(false);
     }

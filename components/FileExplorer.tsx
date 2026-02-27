@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Folder, FileText, Image, FileJson, File, ChevronRight, ChevronDown, Download, Eye, ExternalLink } from 'lucide-react';
 import { ProjectFile } from '../types';
+import { useDialog } from './DialogProvider';
 
 interface FileExplorerProps {
   files: ProjectFile[];
@@ -81,6 +82,7 @@ const FileItem: React.FC<{
 };
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({ files, selectedFileId, onSelectFile }) => {
+  const { showAlert } = useDialog();
   const [contextMenu, setContextMenu] = useState<{x: number, y: number, file: ProjectFile} | null>(null);
 
   useEffect(() => {
@@ -95,10 +97,13 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ files, selectedFileI
     setContextMenu({ x: e.clientX, y: e.clientY, file });
   };
 
-  const handleDownload = (e: React.MouseEvent) => {
+  const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if(contextMenu) {
-        alert(`Downloading ${contextMenu.file.name}...`);
+        await showAlert({
+          title: 'Download started',
+          message: `Downloading ${contextMenu.file.name}...`,
+        });
         setContextMenu(null);
     }
   };
