@@ -14,7 +14,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, onOpenSettings, isHist
   const { t } = useTranslation();
 
   return (
-    <div className="h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden font-sans transition-colors duration-200">
+    <div className="h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden font-sans transition-colors duration-200 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-2xl">
       
       <TitleBar 
         onOpenSettings={onOpenSettings} 

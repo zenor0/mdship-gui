@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Square, X, Settings, Package, History, Copy } from 'lucide-react';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { isTauri } from '../services/mdshipTauri';
+import { getCurrentWindow, type Window as TauriWindow } from '@tauri-apps/api/window';
 import { useTranslation } from 'react-i18next';
 
 interface TitleBarProps {
@@ -12,7 +11,13 @@ interface TitleBarProps {
 
 export const TitleBar: React.FC<TitleBarProps> = ({ onOpenSettings, onToggleHistory, isHistoryOpen }) => {
   const { t } = useTranslation();
-  const tauriWindow = useMemo(() => (isTauri() ? getCurrentWindow() : null), []);
+  const tauriWindow = useMemo<TauriWindow | null>(() => {
+    try {
+      return getCurrentWindow();
+    } catch {
+      return null;
+    }
+  }, []);
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -53,31 +58,61 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenSettings, onToggleHist
 
   const handleMinimize = async () => {
     if (!tauriWindow) return;
-    await tauriWindow.minimize();
+    try {
+      await tauriWindow.minimize();
+    } catch {
+      // noop when running in browser
+    }
   };
 
   const handleToggleMaximize = async () => {
     if (!tauriWindow) return;
 
-    if (await tauriWindow.isMaximized()) {
-      await tauriWindow.unmaximize();
-      setIsMaximized(false);
-      return;
-    }
+    try {
+      if (await tauriWindow.isMaximized()) {
+        await tauriWindow.unmaximize();
+        setIsMaximized(false);
+        return;
+      }
 
-    await tauriWindow.maximize();
-    setIsMaximized(true);
+      await tauriWindow.maximize();
+      setIsMaximized(true);
+    } catch {
+      // noop when running in browser
+    }
   };
 
   const handleClose = async () => {
     if (!tauriWindow) return;
-    await tauriWindow.close();
+    try {
+      await tauriWindow.close();
+    } catch {
+      // noop when running in browser
+    }
+  };
+
+  const handleStartDragging = async (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!tauriWindow || event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-window-control="true"]')) {
+      return;
+    }
+    try {
+      await tauriWindow.startDragging();
+    } catch {
+      // noop when running in browser
+    }
   };
 
   return (
-    <div className="h-8 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 flex items-center select-none transition-colors duration-200">
+    <div
+      className="h-8 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 flex items-center select-none transition-colors duration-200"
+      onMouseDown={(event) => {
+        void handleStartDragging(event);
+      }}
+    >
       {/* Left: Branding & Controls */}
-      <div className="px-4 flex items-center gap-4 h-full">
+      <div className="px-4 flex items-center gap-4 h-full" data-window-control="true">
         <div className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100">
           <div className="w-5 h-5 bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 rounded flex items-center justify-center">
             <Package className="w-3 h-3" />
@@ -103,10 +138,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenSettings, onToggleHist
         </button>
       </div>
 
-      <div className="flex-1 h-full" data-tauri-drag-region />
+      <div className="flex-1 h-full" />
 
       {/* Right: Window Controls */}
-      <div className="flex items-center h-full">
+      <div className="flex items-center h-full" data-window-control="true">
         <button
           onClick={onOpenSettings}
           className="h-full px-4 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 transition-colors flex items-center justify-center"
