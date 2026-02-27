@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from './Button';
+import { useTranslation } from 'react-i18next';
 
 interface AlertOptions {
   title: string;
@@ -40,6 +41,7 @@ export const useDialog = (): DialogContextValue => {
 };
 
 export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t } = useTranslation();
   const [dialog, setDialog] = useState<DialogRequest>(null);
 
   const closeDialog = useCallback((result: boolean) => {
@@ -58,12 +60,12 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         type: 'confirm',
         title: options.title,
         message: options.message,
-        confirmText: options.confirmText || 'Confirm',
-        cancelText: options.cancelText || 'Cancel',
+        confirmText: options.confirmText || t('common.confirm'),
+        cancelText: options.cancelText || t('common.cancel'),
         resolve,
       });
     })
-  ), []);
+  ), [t]);
 
   const showAlert = useCallback(async (options: AlertOptions): Promise<void> => {
     await new Promise<boolean>((resolve) => {
@@ -71,12 +73,12 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         type: 'alert',
         title: options.title,
         message: options.message,
-        confirmText: options.confirmText || 'OK',
+        confirmText: options.confirmText || t('common.ok'),
         cancelText: '',
         resolve,
       });
     });
-  }, []);
+  }, [t]);
 
   const contextValue = useMemo(
     () => ({ showAlert, showConfirm }),

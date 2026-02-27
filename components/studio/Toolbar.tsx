@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Box, RotateCcw, ArrowRight, ArrowLeft, ChevronDown, Folder } from 'lucide-react';
 import { Button } from '../Button';
 import { ViewMode, ResourceItem } from '../../types';
+import { useTranslation } from 'react-i18next';
 
 interface ToolbarProps {
   projectName: string;
@@ -47,6 +48,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   outputFileName,
   onOutputFileNameChange,
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div className="h-12 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-4 bg-white dark:bg-zinc-950 shrink-0">
       <div className="flex items-center gap-3">
@@ -68,16 +71,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <h2
               className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 cursor-pointer hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors flex items-center gap-2 group"
               onClick={() => setIsEditingName(true)}
-              title="Click to rename"
+              title={t('toolbar.clickRename')}
             >
               {projectName}
               <span className="opacity-0 group-hover:opacity-100 text-zinc-400 text-[10px] font-normal border border-zinc-200 dark:border-zinc-800 rounded px-1">
-                Edit
+                {t('toolbar.edit')}
               </span>
             </h2>
           )}
           <p className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
-            {viewMode === 'edit' ? 'Configuration' : 'Build Artifacts'}
+            {viewMode === 'edit' ? t('toolbar.configuration') : t('toolbar.buildArtifacts')}
           </p>
         </div>
       </div>
@@ -90,7 +93,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 h-8 text-xs"
         >
           <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-          Reset
+          {t('toolbar.reset')}
         </Button>
 
         <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
@@ -103,7 +106,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             isLoading={isPacking}
             className="h-8 text-xs px-4 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm group"
           >
-            {isPacking ? 'Packing...' : 'Pack & Preview'}
+            {isPacking ? t('toolbar.packing') : t('toolbar.packPreview')}
             {!isPacking && (
               <ArrowRight className="w-3.5 h-3.5 ml-1.5 group-hover:translate-x-0.5 transition-transform" />
             )}
@@ -116,7 +119,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               onClick={() => handleViewSwitch('edit')}
               disabled={isPacking}
               className="h-9 w-9 p-0 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
-              title="Back to Configure"
+              title={t('toolbar.backConfigure')}
             >
               <ArrowLeft className="w-5 h-5" />
             </Button>
@@ -130,7 +133,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   isConvertMenuOpen ? 'ring-2 ring-indigo-500/20' : ''
                 }`}
               >
-                {isConverting ? 'Converting...' : 'Convert'}
+                {isConverting ? t('toolbar.converting') : t('toolbar.convert')}
                 <ChevronDown className={`w-3 h-3 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
               </Button>
 
@@ -148,31 +151,31 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                       <div className="space-y-3">
                         <div className="space-y-1">
                           <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            Engine
+                            {t('toolbar.engine')}
                           </label>
                           <select
                             disabled
                             className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none disabled:opacity-80"
                           >
-                            <option>Typst Pipeline</option>
+                            <option>{t('toolbar.typstPipeline')}</option>
                           </select>
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            Format
+                            {t('toolbar.format')}
                           </label>
                           <select
                             disabled
                             className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none disabled:opacity-80"
                           >
-                            <option>PDF (via Typst)</option>
+                            <option>{t('toolbar.pdfViaTypst')}</option>
                           </select>
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            Profile
+                            {t('toolbar.profile')}
                           </label>
                           <select
                             value={selectedProfile}
@@ -193,7 +196,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
                         <div className="space-y-1">
                           <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            Output File
+                            {t('toolbar.outputFile')}
                           </label>
                           <div className="flex items-center gap-2 h-8 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2">
                             <Folder className="w-3 h-3 text-zinc-400" />
@@ -216,7 +219,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                         isLoading={isConverting}
                         className="w-full h-8 text-xs bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm"
                       >
-                        Start Export
+                        {t('toolbar.startExport')}
                       </Button>
                     </motion.div>
                   </>

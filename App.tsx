@@ -1,17 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { Layout } from './components/Layout';
 import { SettingsPanel } from './components/SettingsPanel';
-import { DesktopSettings } from './types';
+import { DesktopSettings, LanguageOption } from './types';
 import { DEFAULT_DESKTOP_SETTINGS } from './constants';
 import { StudioView } from './components/StudioView';
+import i18n, { resolveLanguagePreference } from './i18n';
+
+const normalizeLanguageSetting = (value: unknown): LanguageOption => {
+  if (typeof value !== 'string') {
+    return DEFAULT_DESKTOP_SETTINGS.language;
+  }
+
+  if (value === 'system' || value === 'en' || value === 'zh' || value === 'ja') {
+    return value;
+  }
+
+  if (value === 'jp') {
+    return 'ja';
+  }
+
+  return DEFAULT_DESKTOP_SETTINGS.language;
+};
 
 const App: React.FC = () => {
   const loadSettings = (): DesktopSettings => {
     try {
       const raw = window.localStorage.getItem('mdship.desktop-settings');
       if (!raw) return DEFAULT_DESKTOP_SETTINGS;
-      const parsed = JSON.parse(raw) as Partial<DesktopSettings>;
-      return { ...DEFAULT_DESKTOP_SETTINGS, ...parsed };
+      const parsed = JSON.parse(raw) as Partial<DesktopSettings> & { language?: string };
+      return {
+        ...DEFAULT_DESKTOP_SETTINGS,
+        ...parsed,
+        language: normalizeLanguageSetting(parsed.language),
+      };
     } catch {
       return DEFAULT_DESKTOP_SETTINGS;
     }
@@ -38,6 +59,12 @@ const App: React.FC = () => {
   useEffect(() => {
     window.localStorage.setItem('mdship.desktop-settings', JSON.stringify(desktopSettings));
   }, [desktopSettings]);
+
+  useEffect(() => {
+    const language = resolveLanguagePreference(desktopSettings.language);
+    window.document.documentElement.lang = language;
+    void i18n.changeLanguage(language);
+  }, [desktopSettings.language]);
 
   // Connect History Event Listener
   useEffect(() => {

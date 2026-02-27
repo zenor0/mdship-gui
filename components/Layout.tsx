@@ -1,6 +1,7 @@
 import React from 'react';
 import { TitleBar } from './TitleBar';
 import { History, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -10,6 +11,8 @@ interface LayoutProps {
 }
 
 export const Layout: React.FC<LayoutProps> = ({ children, onOpenSettings, isHistoryOpen, onToggleHistory }) => {
+  const { t } = useTranslation();
+
   return (
     <div className="h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden font-sans transition-colors duration-200">
       
@@ -30,7 +33,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, onOpenSettings, isHist
         >
             <div className="flex items-center justify-between p-4 border-b border-zinc-100 dark:border-zinc-800">
                 <h3 className="font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                    <History className="w-4 h-4" /> Recent Packages
+                    <History className="w-4 h-4" /> {t('layout.recentPackages')}
                 </h3>
                 <button onClick={onToggleHistory} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200">
                     <X className="w-4 h-4" />
@@ -57,7 +60,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, onOpenSettings, isHist
                     >
                         <div className="flex justify-between items-start mb-1">
                             <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Project Beta v1.{i}</span>
-                            <span className="text-[10px] text-zinc-400">{i}h ago</span>
+                            <span className="text-[10px] text-zinc-400">{t('layout.hoursAgo', { count: i })}</span>
                         </div>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">/Users/admin/docs/project-beta/v1.{i}</p>
                     </div>

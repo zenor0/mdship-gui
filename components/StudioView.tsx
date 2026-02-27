@@ -17,6 +17,7 @@ import { DebugPanel } from './studio/DebugPanel';
 import { ConfigurationPanel } from './studio/ConfigurationPanel';
 import { ArtifactsPanel } from './studio/ArtifactsPanel';
 import { Toolbar } from './studio/Toolbar';
+import { useTranslation } from 'react-i18next';
 
 interface StudioViewProps {
   onShip: () => void;
@@ -99,6 +100,7 @@ const fileToBase64 = async (file: File): Promise<string> => {
 };
 
 export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
+  const { t } = useTranslation();
   const [mainFile, setMainFile] = useState<File | null>(null);
   const [mdContent, setMdContent] = useState<string>('');
   const [assets, setAssets] = useState<FileAsset[]>([]);
@@ -151,7 +153,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const ensureRuntimeReady = useCallback(async (): Promise<boolean> => {
     if (!isTauri()) {
-      setLastError('当前是 Web 运行模式，请使用 `pnpm tauri:dev` 在桌面模式运行。');
+      setLastError(t('studio.runtimeWebError'));
       return false;
     }
 
@@ -159,7 +161,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       return true;
     }
 
-    setStatusMessage('Checking runtime...');
+    setStatusMessage(t('studio.status.checkingRuntime'));
 
     try {
       const { output, data } = await runMdshipJsonCommand<MdshipCheckResponse>({
@@ -174,19 +176,19 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       setLastError(null);
       setRuntimeReady(true);
       if (data?.success === false) {
-        setStatusMessage('Runtime check completed, but some dependencies are missing.');
+        setStatusMessage(t('studio.status.runtimeMissingDeps'));
       } else {
-        setStatusMessage('Runtime check passed.');
+        setStatusMessage(t('studio.status.runtimePassed'));
       }
 
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Runtime check failed';
-      setLastError(`Runtime check failed: ${message}`);
-      setStatusMessage('Runtime check failed');
+      setLastError(t('studio.runtimeCheckError', { message }));
+      setStatusMessage(t('studio.status.runtimeFailed'));
       return false;
     }
-  }, [desktopSettings.mdshipPath, runtimeReady]);
+  }, [desktopSettings.mdshipPath, runtimeReady, t]);
 
   const startResizing = useCallback(
     (mouseDownEvent: React.MouseEvent) => {
@@ -476,7 +478,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
     setLastError(null);
     setIsPacking(true);
-    setStatusMessage('Preparing workspace...');
+    setStatusMessage(t('studio.status.preparingWorkspace'));
 
     try {
       if (simulateSlow) {
@@ -540,7 +542,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         args.push('--resource-map', `${resource.path}=${mapped.path}`);
       });
 
-      setStatusMessage('Running mdship pack...');
+      setStatusMessage(t('studio.status.runningPack'));
       const output = await runMdshipCommand({
         mdshipPath: desktopSettings.mdshipPath,
         cwd: workspace.workspaceDir,
@@ -567,11 +569,11 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       }
 
       setViewMode('preview');
-      setStatusMessage('Pack complete. Ready to convert.');
+      setStatusMessage(t('studio.status.packReady'));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Pack failed';
+      const message = error instanceof Error ? error.message : t('studio.status.packFailed');
       setLastError(message);
-      setStatusMessage('Pack failed');
+      setStatusMessage(t('studio.status.packFailed'));
     } finally {
       setIsPacking(false);
     }
@@ -579,7 +581,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const handleConvert = async () => {
     if (!workspaceDir || !packOutDir || !packedDocumentPath) {
-      setLastError('请先完成 Pack 步骤。');
+      setLastError(t('studio.packFirstError'));
       return;
     }
     if (!(await ensureRuntimeReady())) {
@@ -594,7 +596,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
     setLastError(null);
     setIsConverting(true);
-    setStatusMessage('Running mdship convert...');
+    setStatusMessage(t('studio.status.runningConvert'));
 
     try {
       if (simulateSlow) {
@@ -645,11 +647,11 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         workspaceDir,
         (file) => file.extension === 'pdf' && normalizePath(file.path).endsWith(`/${safeBase}.pdf`),
       );
-      setStatusMessage(`Convert complete: ${safeOutputName}`);
+      setStatusMessage(t('studio.status.convertComplete', { name: safeOutputName }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Convert failed';
+      const message = error instanceof Error ? error.message : t('studio.status.convertFailed');
       setLastError(message);
-      setStatusMessage('Convert failed');
+      setStatusMessage(t('studio.status.convertFailed'));
     } finally {
       setIsConverting(false);
     }
@@ -721,10 +723,10 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
               <div className="w-full max-w-md space-y-8">
                 <div className="text-center space-y-2">
                   <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                    Import Project
+                    {t('studio.importProject')}
                   </h1>
                   <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                    Upload your markdown entry file to begin.
+                    {t('studio.uploadPrompt')}
                   </p>
                 </div>
 
@@ -835,10 +837,10 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                           </div>
                           <div className="text-center">
                             <span className="text-sm font-semibold text-zinc-900 dark:text-white block">
-                              {isConverting ? 'Converting' : 'Packing'}
+                              {isConverting ? t('studio.converting') : t('studio.packing')}
                             </span>
                             <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block mt-1">
-                              {statusMessage || 'Running mdship...'}
+                              {statusMessage || t('studio.runningMdship')}
                             </span>
                           </div>
                         </div>
@@ -864,14 +866,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                         <>
                           <Search className="w-3.5 h-3.5 text-zinc-400" />
                           <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                            Source Preview
+                            {t('studio.sourcePreview')}
                           </span>
                         </>
                       ) : (
                         <>
                           <FileCode className="w-3.5 h-3.5 text-zinc-400" />
                           <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                            {selectedResultFile ? selectedResultFile.name : 'Output Preview'}
+                            {selectedResultFile ? selectedResultFile.name : t('studio.outputPreview')}
                           </span>
                         </>
                       )}
@@ -879,7 +881,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                     {viewMode === 'edit' && selectedResourcePath && (
                       <span className="text-[10px] text-indigo-500 flex items-center gap-1 bg-indigo-50 dark:bg-indigo-900/20 px-2 py-0.5 rounded-full">
                         <ImageIcon className="w-3 h-3" />
-                        Highlighting selection
+                        {t('studio.highlightingSelection')}
                       </span>
                     )}
                   </div>
@@ -938,20 +940,20 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                               <p className="text-sm font-medium text-zinc-900 dark:text-zinc-200">
                                 {selectedResultFile.name}
                               </p>
-                              <p className="text-xs text-zinc-500 mt-1">Generated by Typst pipeline</p>
+                              <p className="text-xs text-zinc-500 mt-1">{t('studio.generatedByTypst')}</p>
                             </div>
                             <Button
                               variant="outline"
                               size="sm"
                               className="border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
                             >
-                              Preview Placeholder
+                              {t('studio.previewPlaceholder')}
                             </Button>
                           </div>
                         ) : (
                           <div className="text-center text-zinc-600">
                             <FileCode className="w-12 h-12 mx-auto mb-4 opacity-20" />
-                            <p className="text-sm">Select a file to preview</p>
+                            <p className="text-sm">{t('studio.selectFilePreview')}</p>
                           </div>
                         )}
                       </div>

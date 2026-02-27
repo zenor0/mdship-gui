@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Folder, FileText, Image, FileJson, File, ChevronRight, ChevronDown, Download, Eye, ExternalLink } from 'lucide-react';
 import { ProjectFile } from '../types';
 import { useDialog } from './DialogProvider';
+import { useTranslation } from 'react-i18next';
 
 interface FileExplorerProps {
   files: ProjectFile[];
@@ -82,6 +83,7 @@ const FileItem: React.FC<{
 };
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({ files, selectedFileId, onSelectFile }) => {
+  const { t } = useTranslation();
   const { showAlert } = useDialog();
   const [contextMenu, setContextMenu] = useState<{x: number, y: number, file: ProjectFile} | null>(null);
 
@@ -101,8 +103,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ files, selectedFileI
     e.stopPropagation();
     if(contextMenu) {
         await showAlert({
-          title: 'Download started',
-          message: `Downloading ${contextMenu.file.name}...`,
+          title: t('explorer.downloadStartedTitle'),
+          message: t('explorer.downloadStartedMessage', { name: contextMenu.file.name }),
         });
         setContextMenu(null);
     }
@@ -135,18 +137,18 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ files, selectedFileI
                 onClick={() => { onSelectFile(contextMenu.file); setContextMenu(null); }}
                 className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-2"
             >
-                <Eye className="w-3.5 h-3.5" /> Open Preview
+                <Eye className="w-3.5 h-3.5" /> {t('explorer.openPreview')}
             </button>
             <button 
                 onClick={handleDownload}
                 className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-2"
             >
-                <Download className="w-3.5 h-3.5" /> Download File
+                <Download className="w-3.5 h-3.5" /> {t('explorer.downloadFile')}
             </button>
              <button 
                 className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-2"
             >
-                <ExternalLink className="w-3.5 h-3.5" /> Reveal in Finder
+                <ExternalLink className="w-3.5 h-3.5" /> {t('explorer.revealFinder')}
             </button>
         </div>
       )}

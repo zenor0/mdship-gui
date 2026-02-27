@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { DesktopSettings, ThemeOption, LanguageOption } from '../types';
+import { DesktopSettings } from '../types';
 import { Button } from './Button';
 import { X, Monitor, HardDrive, Cpu, Palette, Globe, FolderOpen, RefreshCcw, Info, Github, ExternalLink, Trash2, RotateCcw, Sun, Moon, Laptop, Terminal } from 'lucide-react';
 import { DEFAULT_DESKTOP_SETTINGS } from '../constants';
 import { isTauri, runMdshipJsonCommand } from '../services/mdshipTauri';
 import { useDialog } from './DialogProvider';
+import { useTranslation } from 'react-i18next';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   settings,
   onSave
 }) => {
+  const { t } = useTranslation();
   const { showAlert, showConfirm } = useDialog();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [localSettings, setLocalSettings] = useState<DesktopSettings>(settings);
@@ -52,10 +54,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   const handleRestoreDefaults = async () => {
     const confirmed = await showConfirm({
-      title: 'Restore default settings?',
-      message: 'This will reset all local configuration and cannot be undone.',
-      confirmText: 'Restore',
-      cancelText: 'Keep Current',
+      title: t('settings.general.restoreTitle'),
+      message: t('settings.general.restoreMessage'),
+      confirmText: t('settings.general.restoreConfirm'),
+      cancelText: t('settings.general.restoreCancel'),
     });
     if (confirmed) {
       setLocalSettings(DEFAULT_DESKTOP_SETTINGS);
@@ -88,8 +90,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const runCheck = async (): Promise<MdshipCheckResponse | null> => {
     if (!isTauri()) {
       await showAlert({
-        title: 'Runtime unavailable',
-        message: 'Web mode cannot call the mdship binary. Please run with `pnpm tauri:dev`.',
+        title: t('settings.runtime.runtimeUnavailableTitle'),
+        message: t('settings.runtime.runtimeUnavailableMessage'),
       });
       return null;
     }
@@ -132,14 +134,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         setLocalSettings((previous) => ({ ...previous, [key]: dependency.foundPath }));
       } else {
         await showAlert({
-          title: 'Dependency not found',
-          message: `${dependencyName} was not found from mdship check.`,
+          title: t('settings.runtime.dependencyMissingTitle'),
+          message: t('settings.runtime.dependencyMissingMessage', { name: dependencyName }),
         });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'scan failed';
       await showAlert({
-        title: 'Scan failed',
+        title: t('settings.runtime.scanFailedTitle'),
         message,
       });
     } finally {
@@ -154,13 +156,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       if (!report?.dependencies) return;
       applyDependencyPaths(report.dependencies);
       await showAlert({
-        title: report.success ? 'Scan complete' : 'Scan complete with issues',
-        message: report.success ? 'Runtime dependencies verified.' : 'Some dependencies are missing.',
+        title: report.success ? t('settings.runtime.scanDoneTitle') : t('settings.runtime.scanDoneIssuesTitle'),
+        message: report.success ? t('settings.runtime.runtimeVerified') : t('settings.runtime.runtimeMissing'),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'scan failed';
       await showAlert({
-        title: 'Scan failed',
+        title: t('settings.runtime.scanFailedTitle'),
         message,
       });
     } finally {
@@ -190,6 +192,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     </button>
   );
 
+  const tabLabelMap: Record<SettingsTab, string> = {
+    general: t('settings.tabs.general'),
+    storage: t('settings.tabs.storage'),
+    runtime: t('settings.tabs.runtime'),
+    cli: t('settings.tabs.cli'),
+    about: t('settings.tabs.about'),
+  };
+
   const renderTabContent = () => {
     switch (activeTab) {
       case 'general':
@@ -197,13 +207,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
             <div>
               <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
-                <Palette className="w-5 h-5" /> Appearance
+                <Palette className="w-5 h-5" /> {t('settings.general.appearance')}
               </h3>
               <div className="grid grid-cols-3 gap-4">
                 {[
-                    { id: 'light', label: 'Light', icon: Sun },
-                    { id: 'dark', label: 'Dark', icon: Moon },
-                    { id: 'system', label: 'System', icon: Laptop }
+                    { id: 'light', label: t('settings.general.themes.light'), icon: Sun },
+                    { id: 'dark', label: t('settings.general.themes.dark'), icon: Moon },
+                    { id: 'system', label: t('settings.general.themes.system'), icon: Laptop }
                 ].map((item) => {
                     const isSelected = localSettings.theme === item.id;
                     const Icon = item.icon;
@@ -228,28 +238,29 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
             <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800">
                <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
-                <Globe className="w-5 h-5" /> Language
+                <Globe className="w-5 h-5" /> {t('settings.general.language')}
               </h3>
               <select 
                 value={localSettings.language}
                 onChange={(e) => handleChange('language', e.target.value)}
                 className="w-full px-4 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 focus:outline-none"
               >
-                <option value="en">English (US)</option>
-                <option value="zh">简体中文</option>
-                <option value="jp">日本語</option>
+                <option value="system">{t('settings.general.languageOptions.system')}</option>
+                <option value="en">{t('settings.general.languageOptions.en')}</option>
+                <option value="zh">{t('settings.general.languageOptions.zh')}</option>
+                <option value="ja">{t('settings.general.languageOptions.ja')}</option>
               </select>
             </div>
 
             <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800">
-              <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-2">Developer Options</h3>
+              <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-2">{t('settings.general.developerOptions')}</h3>
               <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">
-                Enable internal tooling for diagnostics.
+                {t('settings.general.developerDescription')}
               </p>
               <div className="flex items-center justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3">
                 <div>
-                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Debug Panel</p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Show debug entry and controls in studio view.</p>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.general.debugPanel')}</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.general.debugPanelDescription')}</p>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input
@@ -265,14 +276,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
             <div className="pt-8 border-t border-zinc-100 dark:border-zinc-800">
                 <div className="bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/30 rounded-xl p-6">
-                    <h4 className="text-sm font-semibold text-red-700 dark:text-red-400 mb-1">Danger Zone</h4>
-                    <p className="text-xs text-red-600/70 dark:text-red-400/70 mb-4">Resetting will revert all local configurations to their original state.</p>
+                    <h4 className="text-sm font-semibold text-red-700 dark:text-red-400 mb-1">{t('settings.general.dangerZone')}</h4>
+                    <p className="text-xs text-red-600/70 dark:text-red-400/70 mb-4">{t('settings.general.dangerZoneDescription')}</p>
                     <Button 
                         variant="destructive" 
                         onClick={handleRestoreDefaults} 
                         className="w-full justify-center"
                     >
-                        <RotateCcw className="w-4 h-4 mr-2" /> Restore Default Settings
+                        <RotateCcw className="w-4 h-4 mr-2" /> {t('settings.general.restoreDefaults')}
                     </Button>
                 </div>
             </div>
@@ -287,8 +298,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return (
            <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
              <div>
-               <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-1">Workspace</h3>
-               <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">Location for generated artifacts.</p>
+               <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-1">{t('settings.storage.workspaceTitle')}</h3>
+               <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">{t('settings.storage.workspaceDescription')}</p>
                
                <div className="flex gap-2">
                  <input 
@@ -298,7 +309,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                    className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-600 dark:text-zinc-300 focus:ring-1 focus:ring-zinc-400 outline-none"
                  />
                  <Button variant="secondary" size="sm" className="shrink-0">
-                    <FolderOpen className="w-4 h-4 mr-2" /> Browse
+                    <FolderOpen className="w-4 h-4 mr-2" /> {t('settings.actions.browse')}
                  </Button>
                </div>
              </div>
@@ -306,7 +317,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
              <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800 space-y-6">
                 <div>
                    <div className="flex items-center justify-between mb-2">
-                      <h4 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">History Retention</h4>
+                      <h4 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.storage.historyRetention')}</h4>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input 
                         type="checkbox" 
@@ -323,18 +334,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         onChange={(e) => handleChange('historyRetentionCount', parseInt(e.target.value))}
                         className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm disabled:opacity-50"
                    >
-                       <option value={5}>Last 5 builds</option>
-                       <option value={10}>Last 10 builds</option>
-                       <option value={20}>Last 20 builds</option>
-                       <option value={50}>Last 50 builds</option>
+                       <option value={5}>{t('settings.storage.historyOptions.last5')}</option>
+                       <option value={10}>{t('settings.storage.historyOptions.last10')}</option>
+                       <option value={20}>{t('settings.storage.historyOptions.last20')}</option>
+                       <option value={50}>{t('settings.storage.historyOptions.last50')}</option>
                    </select>
                 </div>
 
                 <div className="space-y-4">
                    <div className="flex justify-between items-end">
                       <div>
-                        <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Storage Limit</span>
-                        <p className="text-xs text-zinc-500">Max space for cache directory.</p>
+                        <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.storage.storageLimit')}</span>
+                        <p className="text-xs text-zinc-500">{t('settings.storage.storageLimitDescription')}</p>
                       </div>
                       <span className="text-sm font-mono font-bold text-zinc-900 dark:text-zinc-100">{localSettings.storageLimitGB} GB</span>
                    </div>
@@ -350,7 +361,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
                    <div className="bg-zinc-50 dark:bg-zinc-800/50 p-4 rounded-lg border border-zinc-100 dark:border-zinc-800">
                         <div className="flex justify-between text-xs mb-2">
-                            <span className="text-zinc-500">Current Usage</span>
+                            <span className="text-zinc-500">{t('settings.storage.currentUsage')}</span>
                             <span className="text-zinc-700 dark:text-zinc-300 font-mono">{cacheUsed} MB / {cacheLimit} MB</span>
                         </div>
                         <div className="h-2 w-full bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden mb-4">
@@ -364,7 +375,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                             className="w-full bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-900/40"
                         >
                             <Trash2 className="w-3 h-3 mr-2" />
-                            Clear Cache (Last 30 days)
+                            {t('settings.storage.clearCache')}
                         </Button>
                    </div>
                 </div>
@@ -383,14 +394,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         onChange={(e) => handleChange(valueKey, e.target.value)}
                         className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
                     />
-                    <Button variant="secondary" size="sm" className="px-3" title="Browse">
+                    <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
                         <FolderOpen className="w-4 h-4" />
                     </Button>
                     <Button 
                         variant="outline" 
                         size="sm" 
                         className="px-3" 
-                        title="Auto-detect"
+                        title={t('settings.actions.autoDetect')}
                         onClick={() => handleScanPath(valueKey)}
                         isLoading={isScanning === valueKey}
                     >
@@ -401,21 +412,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         );
 
         return (
-          <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 pb-6">
+             <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 pb-6">
              <div className="flex items-center justify-between">
-                 <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">Environment</h3>
+                 <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">{t('settings.runtime.environment')}</h3>
                  <Button size="sm" onClick={handleScanAll} isLoading={isScanningAll}>
-                    <RefreshCcw className="w-3 h-3 mr-2" /> Auto-detect All
+                    <RefreshCcw className="w-3 h-3 mr-2" /> {t('settings.runtime.autoDetectAll')}
                  </Button>
              </div>
 
              <div className="space-y-4">
-               <PathConfig label="MDShip Core Runtime (Required)" valueKey="mdshipPath" />
+               <PathConfig label={t('settings.runtime.mdship')} valueKey="mdshipPath" />
                <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-4"></div>
-               <PathConfig label="LaTeX Distribution" valueKey="latexPath" />
-               <PathConfig label="Typst Binary" valueKey="typstPath" />
-               <PathConfig label="Pandoc Binary" valueKey="pandocPath" />
-               <PathConfig label="Mermaid CLI" valueKey="mermaidPath" />
+               <PathConfig label={t('settings.runtime.latex')} valueKey="latexPath" />
+               <PathConfig label={t('settings.runtime.typst')} valueKey="typstPath" />
+               <PathConfig label={t('settings.runtime.pandoc')} valueKey="pandocPath" />
+               <PathConfig label={t('settings.runtime.mermaid')} valueKey="mermaidPath" />
              </div>
           </div>
         );
@@ -424,12 +435,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 pb-6">
              <div className="flex items-center justify-between">
-                 <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">CLI Preferences</h3>
+                 <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">{t('settings.cli.title')}</h3>
              </div>
 
              <div className="space-y-4">
                 <div className="space-y-2">
-                    <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">Default Bibliography</label>
+                    <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultBibliography')}</label>
                     <div className="flex gap-2">
                         <input 
                             type="text" 
@@ -438,14 +449,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                             onChange={(e) => handleChange('defaultBibliographyPath', e.target.value)}
                             className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
                         />
-                        <Button variant="secondary" size="sm" className="px-3" title="Browse">
+                        <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
                             <FolderOpen className="w-4 h-4" />
                         </Button>
                     </div>
                 </div>
                 <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-4"></div>
                 <div className="space-y-2">
-                    <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">Default Template</label>
+                    <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultTemplate')}</label>
                     <div className="flex gap-2">
                         <input 
                             type="text" 
@@ -454,7 +465,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                             onChange={(e) => handleChange('defaultTemplatePath', e.target.value)}
                             className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
                         />
-                        <Button variant="secondary" size="sm" className="px-3" title="Browse">
+                        <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
                             <FolderOpen className="w-4 h-4" />
                         </Button>
                     </div>
@@ -470,26 +481,26 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     <span className="text-3xl font-bold tracking-tighter">MD</span>
                 </div>
                 <div>
-                    <h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">MDShip Pro</h2>
-                    <p className="text-sm text-zinc-500 dark:text-zinc-400">Version 1.2.0 (Stable)</p>
+                    <h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{t('settings.about.product')}</h2>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('settings.about.version')}</p>
                 </div>
 
                 <div className="flex gap-4">
                     <Button variant="outline" size="sm">
-                        Check for Updates
+                        {t('settings.about.checkUpdates')}
                     </Button>
                     <Button variant="secondary" size="sm">
-                        <Github className="w-4 h-4 mr-2" /> GitHub
+                        <Github className="w-4 h-4 mr-2" /> {t('settings.about.github')}
                     </Button>
                 </div>
 
                 <div className="w-full border-t border-zinc-100 dark:border-zinc-800 my-6"></div>
 
                 <div className="text-xs text-zinc-400 dark:text-zinc-500 space-y-2">
-                    <p>Designed for simplicity and performance.</p>
-                    <p>© 2024 MDShip Team. All rights reserved.</p>
+                    <p>{t('settings.about.designedFor')}</p>
+                    <p>{t('settings.about.copyright')}</p>
                     <a href="#" className="flex items-center justify-center gap-1 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors">
-                        License Agreement <ExternalLink className="w-3 h-3" />
+                        {t('settings.about.license')} <ExternalLink className="w-3 h-3" />
                     </a>
                 </div>
             </div>
@@ -510,16 +521,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         {/* Left Sidebar */}
         <div className="w-64 bg-zinc-50 dark:bg-zinc-950/50 border-r border-zinc-200 dark:border-zinc-800 flex flex-col">
           <div className="p-6 pb-2">
-            <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">Settings</h2>
+            <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">{t('settings.title')}</h2>
           </div>
           
           <nav className="flex-1 px-3 py-4 flex flex-col h-full overflow-hidden">
             {/* Top Tabs */}
             <div className="space-y-1">
-                <TabButton id="general" icon={Monitor} label="General" />
-                <TabButton id="storage" icon={HardDrive} label="Storage" />
-                <TabButton id="runtime" icon={Cpu} label="Runtime" />
-                <TabButton id="cli" icon={Terminal} label="CLI Preferences" />
+                <TabButton id="general" icon={Monitor} label={t('settings.tabs.general')} />
+                <TabButton id="storage" icon={HardDrive} label={t('settings.tabs.storage')} />
+                <TabButton id="runtime" icon={Cpu} label={t('settings.tabs.runtime')} />
+                <TabButton id="cli" icon={Terminal} label={t('settings.tabs.cli')} />
             </div>
             
             {/* Spacer to force bottom alignment */}
@@ -527,7 +538,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             
             {/* Bottom Tab */}
             <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 mt-2">
-                <TabButton id="about" icon={Info} label="About" />
+                <TabButton id="about" icon={Info} label={t('settings.tabs.about')} />
             </div>
           </nav>
         </div>
@@ -535,7 +546,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         {/* Right Content */}
         <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-900">
           <div className="flex items-center justify-between p-6 border-b border-zinc-100 dark:border-zinc-800">
-            <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 capitalize">{activeTab}</h2>
+            <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">{tabLabelMap[activeTab]}</h2>
             <button onClick={onClose} className="p-2 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full transition-colors">
               <X className="w-5 h-5" />
             </button>
@@ -546,8 +557,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </div>
 
           <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3">
-             <Button variant="ghost" onClick={onClose} className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200">Discard</Button>
-             <Button onClick={handleSave}>Apply & Save</Button>
+             <Button variant="ghost" onClick={onClose} className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200">{t('settings.footer.discard')}</Button>
+             <Button onClick={handleSave}>{t('settings.footer.applySave')}</Button>
           </div>
         </div>
 

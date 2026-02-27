@@ -24,7 +24,7 @@ export interface MissingAssetError {
 }
 
 export type ThemeOption = 'light' | 'dark' | 'system';
-export type LanguageOption = 'en' | 'zh' | 'jp';
+export type LanguageOption = 'system' | 'en' | 'zh' | 'ja';
 
 export interface DesktopSettings {
   // General
