@@ -15,6 +15,7 @@
         "title": "MDship",
         "width": 1280,
         "height": 820,
+        "decorations": false,
         "resizable": true,
         "fullscreen": false,
         "minWidth": 960,
