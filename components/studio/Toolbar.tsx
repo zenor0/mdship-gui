@@ -19,6 +19,11 @@ interface ToolbarProps {
   handleConvert: () => void;
   isConvertMenuOpen: boolean;
   setIsConvertMenuOpen: (open: boolean) => void;
+  profiles: string[];
+  selectedProfile: string;
+  onProfileChange: (value: string) => void;
+  outputFileName: string;
+  onOutputFileNameChange: (value: string) => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -35,7 +40,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   isConverting,
   handleConvert,
   isConvertMenuOpen,
-  setIsConvertMenuOpen
+  setIsConvertMenuOpen,
+  profiles,
+  selectedProfile,
+  onProfileChange,
+  outputFileName,
+  onOutputFileNameChange,
 }) => {
   return (
     <div className="h-12 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-4 bg-white dark:bg-zinc-950 shrink-0">
@@ -55,13 +65,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               autoFocus
             />
           ) : (
-            <h2 
+            <h2
               className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 cursor-pointer hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors flex items-center gap-2 group"
               onClick={() => setIsEditingName(true)}
               title="Click to rename"
             >
               {projectName}
-              <span className="opacity-0 group-hover:opacity-100 text-zinc-400 text-[10px] font-normal border border-zinc-200 dark:border-zinc-800 rounded px-1">Edit</span>
+              <span className="opacity-0 group-hover:opacity-100 text-zinc-400 text-[10px] font-normal border border-zinc-200 dark:border-zinc-800 rounded px-1">
+                Edit
+              </span>
             </h2>
           )}
           <p className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
@@ -69,11 +81,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </p>
         </div>
       </div>
-      
+
       <div className="flex items-center gap-3">
-        <Button 
-          variant="ghost" 
-          size="sm" 
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={handleReset}
           className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 h-8 text-xs"
         >
@@ -84,106 +96,133 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800" />
 
         {viewMode === 'edit' ? (
-          <Button 
-            size="sm" 
+          <Button
+            size="sm"
             onClick={() => handleViewSwitch('preview')}
-            disabled={isPacking || !mainFile || resources.some(r => r.isMissing && !r.ignored)}
+            disabled={isPacking || !mainFile || resources.some((r) => r.isMissing && !r.ignored)}
             isLoading={isPacking}
             className="h-8 text-xs px-4 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm group"
           >
-            {isPacking ? "Packing..." : "Pack & Preview"}
-            {!isPacking && <ArrowRight className="w-3.5 h-3.5 ml-1.5 group-hover:translate-x-0.5 transition-transform" />}
+            {isPacking ? 'Packing...' : 'Pack & Preview'}
+            {!isPacking && (
+              <ArrowRight className="w-3.5 h-3.5 ml-1.5 group-hover:translate-x-0.5 transition-transform" />
+            )}
           </Button>
         ) : (
           <div className="flex items-center gap-2 relative">
-              {/* Back Button (Icon Only) */}
-              <Button 
-                size="sm" 
-                variant="outline"
-                onClick={() => handleViewSwitch('edit')}
-                disabled={isPacking}
-                className="h-9 w-9 p-0 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
-                title="Back to Configure"
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleViewSwitch('edit')}
+              disabled={isPacking}
+              className="h-9 w-9 p-0 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
+              title="Back to Configure"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+
+            <div className="relative">
+              <Button
+                size="sm"
+                onClick={() => setIsConvertMenuOpen(!isConvertMenuOpen)}
+                disabled={isConverting}
+                className={`h-8 text-xs px-3 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm flex items-center gap-2 ${
+                  isConvertMenuOpen ? 'ring-2 ring-indigo-500/20' : ''
+                }`}
               >
-                <ArrowLeft className="w-5 h-5" />
+                {isConverting ? 'Converting...' : 'Convert'}
+                <ChevronDown className={`w-3 h-3 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
               </Button>
 
-              {/* Convert Button with Dropdown */}
-              <div className="relative">
-                <Button 
-                  size="sm" 
-                  onClick={() => setIsConvertMenuOpen(!isConvertMenuOpen)}
-                  disabled={isConverting}
-                  className={`h-8 text-xs px-3 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm flex items-center gap-2 ${isConvertMenuOpen ? 'ring-2 ring-indigo-500/20' : ''}`}
-                >
-                  {isConverting ? "Converting..." : "Convert"}
-                  <ChevronDown className={`w-3 h-3 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
-                </Button>
-
-                {/* Dropdown Menu */}
-                <AnimatePresence>
-                  {isConvertMenuOpen && (
-                    <>
-                      <div 
-                        className="fixed inset-0 z-40" 
-                        onClick={() => setIsConvertMenuOpen(false)} 
-                      />
-                      <motion.div
-                        initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                        transition={{ duration: 0.1 }}
-                        className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 p-4 z-50 flex flex-col gap-4"
-                      >
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">Engine</label>
-                            <select className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none focus:border-indigo-500 transition-colors">
-                              <option>Pandoc (Standard)</option>
-                              <option>Typst (Modern)</option>
-                              <option>LaTeX (Academic)</option>
-                            </select>
-                          </div>
-                          
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">Format</label>
-                            <select className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none focus:border-indigo-500 transition-colors">
-                              <option>PDF Document</option>
-                              <option>HTML Webpage</option>
-                              <option>Word (.docx)</option>
-                              <option>Epub Book</option>
-                            </select>
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">Output Path</label>
-                            <div className="flex items-center gap-2 h-8 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2">
-                              <Folder className="w-3 h-3 text-zinc-400" />
-                              <input 
-                                type="text" 
-                                defaultValue="dist/" 
-                                className="flex-1 bg-transparent text-xs outline-none text-zinc-700 dark:text-zinc-300"
-                              />
-                            </div>
-                          </div>
+              <AnimatePresence>
+                {isConvertMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setIsConvertMenuOpen(false)} />
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                      transition={{ duration: 0.1 }}
+                      className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 p-4 z-50 flex flex-col gap-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
+                            Engine
+                          </label>
+                          <select
+                            disabled
+                            className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none disabled:opacity-80"
+                          >
+                            <option>Typst Pipeline</option>
+                          </select>
                         </div>
 
-                        <Button 
-                          size="sm" 
-                          onClick={() => {
-                            handleConvert();
-                            setIsConvertMenuOpen(false);
-                          }}
-                          isLoading={isConverting}
-                          className="w-full h-8 text-xs bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm"
-                        >
-                          Start Export
-                        </Button>
-                      </motion.div>
-                    </>
-                  )}
-                </AnimatePresence>
-              </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
+                            Format
+                          </label>
+                          <select
+                            disabled
+                            className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none disabled:opacity-80"
+                          >
+                            <option>PDF (via Typst)</option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
+                            Profile
+                          </label>
+                          <select
+                            value={selectedProfile}
+                            onChange={(event) => onProfileChange(event.target.value)}
+                            className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none focus:border-indigo-500 transition-colors"
+                          >
+                            {profiles.length === 0 ? (
+                              <option value="typst/default">typst/default</option>
+                            ) : (
+                              profiles.map((profile) => (
+                                <option key={profile} value={profile}>
+                                  {profile}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
+                            Output File
+                          </label>
+                          <div className="flex items-center gap-2 h-8 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2">
+                            <Folder className="w-3 h-3 text-zinc-400" />
+                            <input
+                              type="text"
+                              value={outputFileName}
+                              onChange={(event) => onOutputFileNameChange(event.target.value)}
+                              className="flex-1 bg-transparent text-xs outline-none text-zinc-700 dark:text-zinc-300"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          handleConvert();
+                          setIsConvertMenuOpen(false);
+                        }}
+                        isLoading={isConverting}
+                        className="w-full h-8 text-xs bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm"
+                      >
+                        Start Export
+                      </Button>
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         )}
       </div>

@@ -6,10 +6,21 @@ import { DEFAULT_DESKTOP_SETTINGS } from './constants';
 import { StudioView } from './components/StudioView';
 
 const App: React.FC = () => {
+  const loadSettings = (): DesktopSettings => {
+    try {
+      const raw = window.localStorage.getItem('mdship.desktop-settings');
+      if (!raw) return DEFAULT_DESKTOP_SETTINGS;
+      const parsed = JSON.parse(raw) as Partial<DesktopSettings>;
+      return { ...DEFAULT_DESKTOP_SETTINGS, ...parsed };
+    } catch {
+      return DEFAULT_DESKTOP_SETTINGS;
+    }
+  };
+
   // App State
   const [showSettings, setShowSettings] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(DEFAULT_DESKTOP_SETTINGS);
+  const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(loadSettings);
 
   // Theme Logic
   useEffect(() => {
@@ -23,6 +34,10 @@ const App: React.FC = () => {
       root.classList.add(desktopSettings.theme);
     }
   }, [desktopSettings.theme]);
+
+  useEffect(() => {
+    window.localStorage.setItem('mdship.desktop-settings', JSON.stringify(desktopSettings));
+  }, [desktopSettings]);
 
   // Connect History Event Listener
   useEffect(() => {
@@ -49,7 +64,7 @@ const App: React.FC = () => {
       
       <div className="flex flex-col h-full">
         <div className="flex-1 overflow-hidden">
-          <StudioView onShip={() => {}} />
+          <StudioView onShip={() => {}} desktopSettings={desktopSettings} />
         </div>
       </div>
     </Layout>

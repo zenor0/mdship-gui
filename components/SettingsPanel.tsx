@@ -3,6 +3,7 @@ import { DesktopSettings, ThemeOption, LanguageOption } from '../types';
 import { Button } from './Button';
 import { X, Monitor, HardDrive, Cpu, Palette, Globe, FolderOpen, RefreshCcw, Info, Github, ExternalLink, Trash2, RotateCcw, Sun, Moon, Laptop, Terminal } from 'lucide-react';
 import { DEFAULT_DESKTOP_SETTINGS } from '../constants';
+import { isTauri, runMdshipJsonCommand } from '../services/mdshipTauri';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -12,6 +13,17 @@ interface SettingsPanelProps {
 }
 
 type SettingsTab = 'general' | 'storage' | 'runtime' | 'cli' | 'about';
+
+interface MdshipCheckDependency {
+  name: string;
+  foundPath?: string;
+  status: string;
+}
+
+interface MdshipCheckResponse {
+  success?: boolean;
+  dependencies?: MdshipCheckDependency[];
+}
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   isOpen,
@@ -42,19 +54,95 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
-  const handleScanPath = (key: keyof DesktopSettings) => {
-    setIsScanning(key as string);
-    setTimeout(() => {
-        setIsScanning(null);
-    }, 1000);
+  const applyDependencyPaths = (dependencies: MdshipCheckDependency[]) => {
+    setLocalSettings((previous) => {
+      const next = { ...previous };
+      for (const dependency of dependencies) {
+        if (dependency.status !== 'ok' || !dependency.foundPath) continue;
+        switch (dependency.name) {
+          case 'pandoc':
+            next.pandocPath = dependency.foundPath;
+            break;
+          case 'mmdc':
+            next.mermaidPath = dependency.foundPath;
+            break;
+          case 'typst':
+            next.typstPath = dependency.foundPath;
+            break;
+          default:
+            break;
+        }
+      }
+      return next;
+    });
   };
 
-  const handleScanAll = () => {
-      setIsScanningAll(true);
-      setTimeout(() => {
-          setIsScanningAll(false);
-          alert('All runtime paths verified successfully.');
-      }, 2000);
+  const runCheck = async (): Promise<MdshipCheckResponse | null> => {
+    if (!isTauri()) {
+      alert('Web 模式无法调用 mdship 二进制，请使用 `pnpm tauri:dev`。');
+      return null;
+    }
+
+    const { output, data } = await runMdshipJsonCommand<MdshipCheckResponse>({
+      mdshipPath: localSettings.mdshipPath,
+      args: ['check', '--format', 'json'],
+    });
+
+    if (output.binaryPath) {
+      setLocalSettings((previous) => ({ ...previous, mdshipPath: output.binaryPath }));
+    }
+
+    if (!output.ok) {
+      throw new Error(output.stderr || output.stdout || 'mdship check failed');
+    }
+
+    return data;
+  };
+
+  const handleScanPath = async (key: keyof DesktopSettings) => {
+    setIsScanning(key as string);
+    try {
+      const report = await runCheck();
+      if (!report?.dependencies) return;
+
+      const dependencyMap = new Map(report.dependencies.map((item) => [item.name, item]));
+      const dependencyName =
+        key === 'pandocPath'
+          ? 'pandoc'
+          : key === 'mermaidPath'
+            ? 'mmdc'
+            : key === 'typstPath'
+              ? 'typst'
+              : null;
+      if (!dependencyName) return;
+
+      const dependency = dependencyMap.get(dependencyName);
+      if (dependency?.status === 'ok' && dependency.foundPath) {
+        setLocalSettings((previous) => ({ ...previous, [key]: dependency.foundPath }));
+      } else {
+        alert(`${dependencyName} not found from mdship check`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'scan failed';
+      alert(message);
+    } finally {
+      setIsScanning(null);
+    }
+  };
+
+  const handleScanAll = async () => {
+    setIsScanningAll(true);
+    try {
+      const report = await runCheck();
+      if (!report?.dependencies) return;
+      applyDependencyPaths(report.dependencies);
+      alert(report.success ? 'Runtime dependencies verified.' : 'Some dependencies are missing.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'scan failed';
+      alert(message);
+    } finally {
+      setIsScanningAll(false);
+    }
   };
 
   const handleClearCache = () => {

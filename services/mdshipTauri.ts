@@ -15,6 +15,46 @@ export interface MdshipCommandOutput {
   args: string[];
 }
 
+export interface WorkspaceAssetInput {
+  id: string;
+  fileName: string;
+  base64: string;
+}
+
+export interface CreateWorkspaceRequest {
+  projectName?: string;
+  markdownFileName: string;
+  markdownContent: string;
+  bibliographyFileName?: string;
+  bibliographyContent?: string;
+  assets: WorkspaceAssetInput[];
+}
+
+export interface WorkspaceAssetPath {
+  id: string;
+  fileName: string;
+  path: string;
+}
+
+export interface CreateWorkspaceOutput {
+  workspaceDir: string;
+  inputMarkdownPath: string;
+  bibliographyPath: string | null;
+  assetsDir: string;
+  assetPaths: WorkspaceAssetPath[];
+}
+
+export interface WorkspaceFileEntry {
+  id: string;
+  name: string;
+  type: 'file' | 'folder';
+  extension: string | null;
+  content: string | null;
+  children: WorkspaceFileEntry[] | null;
+  path: string;
+  size: number | null;
+}
+
 const isTauriRuntime = (): boolean => {
   if (typeof window === 'undefined') {
     return false;
@@ -29,6 +69,29 @@ export const detectMdshipBinaries = async (): Promise<string[]> => {
     return [];
   }
   return invoke<string[]>('detect_mdship_binaries');
+};
+
+export const createMdshipWorkspace = async (
+  request: CreateWorkspaceRequest,
+): Promise<CreateWorkspaceOutput> => {
+  if (!isTauriRuntime()) {
+    throw new Error('createMdshipWorkspace is only available in Tauri runtime.');
+  }
+  return invoke<CreateWorkspaceOutput>('create_mdship_workspace', { request });
+};
+
+export const listWorkspaceFiles = async (rootDir: string): Promise<WorkspaceFileEntry[]> => {
+  if (!isTauriRuntime()) {
+    throw new Error('listWorkspaceFiles is only available in Tauri runtime.');
+  }
+  return invoke<WorkspaceFileEntry[]>('list_workspace_files', { rootDir });
+};
+
+export const readWorkspaceTextFile = async (path: string): Promise<string> => {
+  if (!isTauriRuntime()) {
+    throw new Error('readWorkspaceTextFile is only available in Tauri runtime.');
+  }
+  return invoke<string>('read_workspace_text_file', { path });
 };
 
 export const runMdshipCommand = async (
