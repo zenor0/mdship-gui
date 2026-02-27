@@ -134,6 +134,12 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const showLoading = isPacking || isConverting;
 
+  useEffect(() => {
+    if (!desktopSettings.enableDebugPanel) {
+      setIsDebugOpen(false);
+    }
+  }, [desktopSettings.enableDebugPanel]);
+
   const startResizing = useCallback(
     (mouseDownEvent: React.MouseEvent) => {
       mouseDownEvent.preventDefault();
@@ -628,18 +634,20 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-black font-sans text-zinc-900 dark:text-zinc-100 overflow-hidden flex flex-col">
-      <DebugPanel
-        isDebugOpen={isDebugOpen}
-        setIsDebugOpen={setIsDebugOpen}
-        viewMode={viewMode}
-        setViewMode={setViewMode}
-        isPacking={isPacking}
-        setIsPacking={setIsPacking}
-        simulateSlow={simulateSlow}
-        setSimulateSlow={setSimulateSlow}
-        setResources={setResources}
-        setMainFile={setMainFile}
-      />
+      {desktopSettings.enableDebugPanel && (
+        <DebugPanel
+          isDebugOpen={isDebugOpen}
+          setIsDebugOpen={setIsDebugOpen}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          isPacking={isPacking}
+          setIsPacking={setIsPacking}
+          simulateSlow={simulateSlow}
+          setSimulateSlow={setSimulateSlow}
+          setResources={setResources}
+          setMainFile={setMainFile}
+        />
+      )}
 
       <input type="file" ref={replaceInputRef} className="hidden" onChange={handleFileReplace} />
 

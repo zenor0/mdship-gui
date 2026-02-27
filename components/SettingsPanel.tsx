@@ -218,6 +218,28 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </select>
             </div>
 
+            <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800">
+              <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-2">Developer Options</h3>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">
+                Enable internal tooling for diagnostics.
+              </p>
+              <div className="flex items-center justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3">
+                <div>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Debug Panel</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Show debug entry and controls in studio view.</p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.enableDebugPanel}
+                    onChange={(e) => handleChange('enableDebugPanel', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-zinc-900 dark:peer-checked:bg-zinc-100"></div>
+                </label>
+              </div>
+            </div>
+
             <div className="pt-8 border-t border-zinc-100 dark:border-zinc-800">
                 <div className="bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/30 rounded-xl p-6">
                     <h4 className="text-sm font-semibold text-red-700 dark:text-red-400 mb-1">Danger Zone</h4>

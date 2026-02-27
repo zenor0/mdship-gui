@@ -30,6 +30,7 @@ export interface DesktopSettings {
   // General
   theme: ThemeOption;
   language: LanguageOption;
+  enableDebugPanel: boolean;
   
   // Storage
   workspacePath: string;

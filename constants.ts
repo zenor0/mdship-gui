@@ -3,6 +3,7 @@ import { DesktopSettings, ProjectFile } from './types';
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   theme: 'system',
   language: 'en',
+  enableDebugPanel: false,
   workspacePath: '~/Documents/MDShip/Workspace',
   keepHistory: true,
   historyRetentionCount: 10,
