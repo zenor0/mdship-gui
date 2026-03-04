@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FileCode, FileQuestion, FolderOpen, Loader2 } from 'lucide-react';
 import { readWorkspaceFileBase64, readWorkspaceTextFile } from '../../infrastructure/runtime';
 import { ProjectFile } from '../../shared/types';
+import { useTranslation } from 'react-i18next';
 
 const TEXT_EXTENSIONS = new Set([
   'md',
@@ -70,6 +71,7 @@ const formatJsonSafely = (value: string): string => {
 };
 
 export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspaceDir }) => {
+  const { t } = useTranslation();
   const extension = useMemo(() => normalizeExtension(file), [file]);
   const kind = useMemo(() => inferPreviewKind(file, extension), [file, extension]);
 
@@ -93,7 +95,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
         || kind === 'image'
         || (kind === 'text' && typeof file.content !== 'string');
       if (needsWorkspacePath && !workspaceDir) {
-        setError('Preview unavailable: workspace directory is missing.');
+        setError(t('artifactPreview.workspaceMissing'));
         return;
       }
 
@@ -114,7 +116,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           }
         } catch (loadError) {
           if (!isCancelled) {
-            setError(loadError instanceof Error ? loadError.message : 'Failed to load text preview.');
+            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadTextFailed'));
           }
         } finally {
           if (!isCancelled) {
@@ -136,7 +138,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           }
         } catch (loadError) {
           if (!isCancelled) {
-            setError(loadError instanceof Error ? loadError.message : 'Failed to load file preview.');
+            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'));
           }
         } finally {
           if (!isCancelled) {
@@ -151,7 +153,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     return () => {
       isCancelled = true;
     };
-  }, [extension, file, kind, workspaceDir]);
+  }, [extension, file, kind, t, workspaceDir]);
 
   const resolvedText = useMemo(() => {
     const rawText = textContent ?? file?.content ?? '';
@@ -165,7 +167,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
         <div className="w-16 h-16 bg-zinc-200 dark:bg-zinc-800 rounded-full flex items-center justify-center mb-4">
           <FileCode className="w-8 h-8 opacity-50" />
         </div>
-        <p className="text-sm">Select a file from the artifacts panel to preview</p>
+        <p className="text-sm">{t('artifactPreview.selectFromPanel')}</p>
       </div>
     );
   }
@@ -174,7 +176,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     return (
       <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
         <FolderOpen className="w-12 h-12 mb-3 opacity-30" />
-        <p className="text-sm">Select a file to preview</p>
+        <p className="text-sm">{t('artifactPreview.selectFile')}</p>
       </div>
     );
   }
@@ -183,7 +185,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     return (
       <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
         <Loader2 className="w-6 h-6 animate-spin mb-3" />
-        <p className="text-sm">Loading preview...</p>
+        <p className="text-sm">{t('artifactPreview.loading')}</p>
       </div>
     );
   }
@@ -192,7 +194,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     return (
       <div className="h-full flex flex-col items-center justify-center text-red-600 dark:text-red-400 bg-zinc-50/50 dark:bg-zinc-950 px-6 text-center">
         <FileQuestion className="w-12 h-12 mb-3 opacity-40" />
-        <p className="text-sm font-medium">Failed to load preview</p>
+        <p className="text-sm font-medium">{t('artifactPreview.failedTitle')}</p>
         <p className="text-xs mt-2 whitespace-pre-wrap break-words opacity-90">{error}</p>
       </div>
     );
@@ -230,11 +232,11 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
         <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
           <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{file.path}</span>
           <span className="text-[10px] font-semibold tracking-wide uppercase text-zinc-400 dark:text-zinc-500">
-            {extension || 'text'}
+            {extension || t('artifactPreview.textType')}
           </span>
         </div>
         <pre className="flex-1 p-6 font-mono text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words overflow-auto leading-relaxed">
-          {resolvedText || '// Empty file'}
+          {resolvedText || t('artifactPreview.emptyFile')}
         </pre>
       </div>
     );
@@ -243,7 +245,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
   return (
     <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
       <FileQuestion className="w-12 h-12 mb-3 opacity-30" />
-      <p className="text-sm">No preview available for this file type.</p>
+      <p className="text-sm">{t('artifactPreview.unsupportedType')}</p>
     </div>
   );
 };

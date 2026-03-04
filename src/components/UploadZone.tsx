@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { FileType, Image, File as FileIcon, X, Plus, Folder, FolderOpen } from 'lucide-react';
 import { AssetSelectionInput, FileAsset } from '../shared/types';
+import { useTranslation } from 'react-i18next';
 
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;
@@ -24,12 +25,14 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   disabled = false,
   hideAssets = false,
   hideMain = false,
-  title = "Assets & Resources",
+  title,
   onClear
 }) => {
+  const { t } = useTranslation();
   const mainInputRef = useRef<HTMLInputElement>(null);
   const assetInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const resolvedTitle = title || t('uploadZone.defaultTitle');
 
   const normalizeFolderRelativePath = (value: string): string | undefined => {
     const normalized = value.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
@@ -121,15 +124,17 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                </div>
                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{mainFile.name}</p>
                <p className="text-xs text-zinc-500 dark:text-zinc-400">{(mainFile.size / 1024).toFixed(1)} KB</p>
-               <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-600 dark:group-hover:text-zinc-300 transition-colors">Click to replace</p>
+               <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-600 dark:group-hover:text-zinc-300 transition-colors">{t('uploadZone.clickToReplace')}</p>
             </div>
           ) : (
             <div className="flex flex-col items-center py-4">
                <div className="h-12 w-12 bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center mb-3">
                   <FileType className="h-6 w-6 text-zinc-500 dark:text-zinc-400" />
                </div>
-               <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Upload Markdown Entry File</h3>
-               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-xs">Drag and drop or click to select your main <code>.md</code> file.</p>
+               <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{t('uploadZone.uploadEntryTitle')}</h3>
+               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-xs">
+                 {t('uploadZone.uploadEntryHint')}
+               </p>
             </div>
           )}
         </div>
@@ -140,7 +145,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
              <div className="flex items-center gap-2">
-                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{title}</h3>
+                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{resolvedTitle}</h3>
                  <span className="text-[10px] bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-500 dark:text-zinc-400">{assets.length}</span>
              </div>
              <div className="flex items-center gap-2">
@@ -150,7 +155,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                    className="text-[10px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
                    disabled={disabled}
                  >
-                   Clear
+                   {t('uploadZone.clear')}
                  </button>
                )}
                <button 
@@ -158,14 +163,14 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                  className="text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
                  disabled={disabled}
                >
-                 <Plus className="w-3 h-3" /> Add Files
+                 <Plus className="w-3 h-3" /> {t('uploadZone.addFiles')}
                </button>
                <button
                  onClick={openFolderPicker}
                  className="text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
                  disabled={disabled}
                >
-                 <FolderOpen className="w-3 h-3" /> Add Folder
+                 <FolderOpen className="w-3 h-3" /> {t('uploadZone.addFolder')}
                </button>
              </div>
           </div>
@@ -193,7 +198,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
               className="flex flex-col items-center justify-center p-6 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800/30 cursor-pointer transition-colors"
             >
               <Folder className="h-5 w-5 text-zinc-400 dark:text-zinc-600 mb-2" />
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">No assets uploaded. Click Add Files or Add Folder.</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('uploadZone.emptyAssets')}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
@@ -223,7 +228,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           )}
           {hasFolderAssets && (
             <p className="text-[10px] text-zinc-500 dark:text-zinc-500">
-              Folder assets keep relative paths and will be added to mdship resource search paths.
+              {t('uploadZone.folderAssetHint')}
             </p>
           )}
         </div>

@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Package } from 'lucide-react';
 import { FileExplorer } from '../FileExplorer';
 import { ProjectFile } from '../../shared/types';
+import { useTranslation } from 'react-i18next';
 
 interface ArtifactsPanelProps {
   projectFiles: ProjectFile[];
@@ -17,6 +18,8 @@ export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
   setSelectedResultFile,
   showLoading
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div 
       className="absolute inset-0 w-full h-full bg-zinc-50/50 dark:bg-zinc-900 text-zinc-900 dark:text-white flex flex-col overflow-hidden"
@@ -31,7 +34,7 @@ export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
       >
         <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2 bg-white dark:bg-zinc-900">
           <Package className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">Project Artifacts</span>
+          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">{t('artifacts.title')}</span>
         </div>
         <div className="flex-1 overflow-y-auto">
           <FileExplorer 

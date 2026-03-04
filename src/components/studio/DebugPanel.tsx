@@ -68,7 +68,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
             onClick={() => setIsPacking(prev => !prev)}
             className={`text-[10px] px-2 py-1 rounded ${isPacking ? 'bg-indigo-100 text-indigo-600' : 'bg-zinc-100 text-zinc-600'}`}
           >
-            {isPacking ? 'ON' : 'OFF'}
+            {isPacking ? t('debug.on') : t('debug.off')}
           </button>
         </div>
 
@@ -78,7 +78,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
             onClick={() => setSimulateSlow(prev => !prev)}
             className={`text-[10px] px-2 py-1 rounded ${simulateSlow ? 'bg-amber-100 text-amber-600' : 'bg-zinc-100 text-zinc-600'}`}
           >
-            {simulateSlow ? 'ON' : 'OFF'}
+            {simulateSlow ? t('debug.on') : t('debug.off')}
           </button>
         </div>
 

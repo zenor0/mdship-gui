@@ -4,6 +4,7 @@ import { FileText, RefreshCw, Book, X, FolderOpen, AlertTriangle, Undo2, EyeOff 
 import { Button } from '../Button';
 import { UploadZone } from '../UploadZone';
 import { AssetSelectionInput, FileAsset, ResourceItem } from '../../shared/types';
+import { useTranslation } from 'react-i18next';
 
 interface ConfigurationPanelProps {
   mainFile: File;
@@ -40,6 +41,8 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
   handleIgnoreResource,
   showLoading
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div 
       className="absolute inset-0 w-full h-full bg-zinc-50/50 dark:bg-zinc-900/50 flex flex-col overflow-hidden backface-hidden"
@@ -58,7 +61,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
            {/* Entry File */}
            <div>
              <div className="flex items-center justify-between mb-2">
-               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Entry File</h3>
+               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{t('configuration.entryFile')}</h3>
              </div>
              <div className="flex items-center gap-3 p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50">
                 <div className="p-2 bg-white dark:bg-zinc-800 rounded border border-zinc-100 dark:border-zinc-700 shadow-sm">
@@ -79,7 +82,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
               {/* Bibliography */}
               <div>
                  <div className="flex items-center justify-between mb-2">
-                   <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Bibliography</h3>
+                   <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{t('configuration.bibliography')}</h3>
                  </div>
                  <div 
                    onClick={() => !bibFile && bibInputRef.current?.click()}
@@ -98,7 +101,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                         </Button>
                       </div>
                     ) : (
-                      <span className="text-[10px] text-zinc-400">Select .bib file</span>
+                      <span className="text-[10px] text-zinc-400">{t('configuration.selectBibFile')}</span>
                     )}
                  </div>
               </div>
@@ -108,7 +111,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
         {/* Resources List */}
         <div className="flex-1 flex flex-col min-h-0">
           <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-900">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Resources</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">{t('configuration.resources')}</h3>
             <span className="text-[10px] bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-600 dark:text-zinc-400">
               {resources.length}
             </span>
@@ -117,7 +120,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
           <div className="flex-1 overflow-y-auto">
             {resources.length === 0 ? (
               <div className="p-8 text-center">
-                <p className="text-xs text-zinc-400">No external resources detected.</p>
+                <p className="text-xs text-zinc-400">{t('configuration.noExternalResources')}</p>
               </div>
             ) : (
               <div className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
@@ -138,14 +141,14 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                           {res.path}
                         </p>
                         <div className="flex items-center justify-between mt-1.5 h-6">
-                          <span className="text-[10px] text-zinc-400">Line {res.lineIndex + 1}</span>
+                          <span className="text-[10px] text-zinc-400">{t('configuration.line', { count: res.lineIndex + 1 })}</span>
                           
                           {/* Status Indicators */}
                           {res.isMissing && !res.ignored && (
-                             <span className="text-[10px] text-amber-600 dark:text-amber-500 font-medium">Missing</span>
+                             <span className="text-[10px] text-amber-600 dark:text-amber-500 font-medium">{t('configuration.missing')}</span>
                           )}
                           {res.ignored && (
-                             <span className="text-[10px] text-zinc-400 font-medium">Ignored</span>
+                             <span className="text-[10px] text-zinc-400 font-medium">{t('configuration.ignored')}</span>
                           )}
 
                           {/* Replace Action for Found Resources */}
@@ -159,7 +162,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                               }}
                               className="h-5 text-[10px] opacity-0 group-hover:opacity-100 transition-opacity px-2 text-zinc-500 hover:text-zinc-900"
                             >
-                              Replace
+                              {t('configuration.replace')}
                             </Button>
                           )}
                         </div>
@@ -175,7 +178,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                               triggerReplace(res.path);
                             }}
                             className="h-6 w-6 p-0 bg-amber-100 text-amber-600 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400"
-                            title="Locate File"
+                            title={t('configuration.locateFile')}
                           >
                             <FolderOpen className="w-3 h-3" />
                           </Button>
@@ -189,7 +192,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                             handleIgnoreResource(res.path, !res.ignored);
                           }}
                           className={`h-6 w-6 p-0 ${res.ignored ? 'text-zinc-600 bg-zinc-100 dark:bg-zinc-800 dark:text-zinc-300' : 'text-zinc-400 hover:text-zinc-600'}`}
-                          title={res.ignored ? 'Unignore Resource' : 'Ignore Resource'}
+                          title={res.ignored ? t('configuration.unignoreResource') : t('configuration.ignoreResource')}
                         >
                           {res.ignored ? <Undo2 className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                         </Button>
@@ -200,7 +203,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                     {res.isMissing && !res.ignored && (
                       <div className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-500 bg-amber-50 dark:bg-amber-900/20 px-2 py-1 rounded">
                         <AlertTriangle className="w-3 h-3" />
-                        Asset not found in project or search paths
+                        {t('configuration.assetNotFound')}
                       </div>
                     )}
                   </div>
@@ -219,7 +222,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
               onAssetRemove={handleAssetRemove}
               hideAssets={false}
               hideMain={true}
-              title="Assets & Search Paths"
+              title={t('configuration.assetsSearchPathsTitle')}
               onClear={() => setAssets([])}
             />
           </div>

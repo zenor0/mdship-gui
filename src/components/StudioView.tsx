@@ -122,7 +122,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [viewMode, setViewMode] = useState<ViewMode>('edit');
-  const [projectName, setProjectName] = useState<string>('Untitled Project');
+  const [projectName, setProjectName] = useState<string>(() => t('studio.untitledProject'));
   const [isEditingName, setIsEditingName] = useState(false);
   const [isPacking, setIsPacking] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
@@ -132,7 +132,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const [bibFile, setBibFile] = useState<File | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<string>('typst/default');
   const [profiles, setProfiles] = useState<string[]>(['typst/default']);
-  const [outputFileName, setOutputFileName] = useState<string>('output.pdf');
+  const [outputFileName, setOutputFileName] = useState<string>(() => t('studio.defaultOutputFileName'));
   const [isDebugOpen, setIsDebugOpen] = useState(false);
   const [isConvertMenuOpen, setIsConvertMenuOpen] = useState(false);
   const [simulateSlow, setSimulateSlow] = useState(false);
@@ -185,7 +185,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       failedOutput = output;
 
       if (!output.ok) {
-        throw new Error(output.stderr || output.stdout || 'mdship runtime check failed');
+        throw new Error(output.stderr || output.stdout || t('studio.rawErrors.runtimeCheckFailed'));
       }
 
       if (resolvedMdshipPath) {
@@ -252,8 +252,8 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     if (!mainFile) {
       setMdContent('');
       setResources([]);
-      setProjectName('Untitled Project');
-      setOutputFileName('output.pdf');
+      setProjectName(t('studio.untitledProject'));
+      setOutputFileName(t('studio.defaultOutputFileName'));
       return;
     }
 
@@ -268,7 +268,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       parseResources(content);
     };
     reader.readAsText(mainFile);
-  }, [mainFile]);
+  }, [mainFile, t]);
 
   useEffect(() => {
     if (!isDesktopRuntime()) {
@@ -296,7 +296,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         });
         failedOutput = output;
         if (!output.ok) {
-          throw new Error(output.stderr || output.stdout || 'mdship profiles failed');
+          throw new Error(output.stderr || output.stdout || t('studio.rawErrors.profilesFailed'));
         }
 
         if (resolvedMdshipPath) {
@@ -607,12 +607,12 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           .map((item) => item.original)
           .filter((value): value is string => Boolean(value));
         if (missing.length > 0) {
-          throw new Error(`missing resources: ${missing.join(', ')}`);
+          throw new Error(t('studio.rawErrors.missingResources', { list: missing.join(', ') }));
         }
       }
 
       if (!output.ok || report?.success === false) {
-        throw new Error(output.stderr || output.stdout || 'mdship pack failed');
+        throw new Error(output.stderr || output.stdout || t('studio.rawErrors.packFailed'));
       }
 
       setViewMode('preview');
@@ -679,7 +679,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       }
 
       if (!output.ok) {
-        throw new Error(output.stderr || output.stdout || 'mdship convert failed');
+        throw new Error(output.stderr || output.stdout || t('studio.rawErrors.convertFailed'));
       }
 
       await refreshWorkspaceFiles(
@@ -719,8 +719,9 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     setProjectFiles([]);
     setResources([]);
     setMdContent('');
-    setProjectName('Untitled Project');
+    setProjectName(t('studio.untitledProject'));
     setSelectedResultFile(null);
+    setOutputFileName(t('studio.defaultOutputFileName'));
     setWorkspaceDir(null);
     setPackOutDir(null);
     setPackedDocumentPath(null);

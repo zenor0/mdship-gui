@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { ProcessStatus } from '../shared/types';
+import { useTranslation } from 'react-i18next';
 
 interface WizardStepperProps {
   status: ProcessStatus;
@@ -8,10 +9,12 @@ interface WizardStepperProps {
 }
 
 export const WizardStepper: React.FC<WizardStepperProps> = ({ status, onStepClick }) => {
+  const { t } = useTranslation();
+
   const steps = [
-    { id: 'upload', label: 'Upload', states: [ProcessStatus.IDLE] },
-    { id: 'review', label: 'Review', states: [ProcessStatus.ANALYZING, ProcessStatus.MISSING_ASSETS] },
-    { id: 'result', label: 'Result', states: [ProcessStatus.PROCESSING, ProcessStatus.COMPLETED] },
+    { id: 'upload', label: t('wizard.upload'), states: [ProcessStatus.IDLE] },
+    { id: 'review', label: t('wizard.review'), states: [ProcessStatus.ANALYZING, ProcessStatus.MISSING_ASSETS] },
+    { id: 'result', label: t('wizard.result'), states: [ProcessStatus.PROCESSING, ProcessStatus.COMPLETED] },
   ];
 
   const getCurrentStepIndex = () => {

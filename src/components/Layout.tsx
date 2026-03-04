@@ -59,10 +59,14 @@ export const Layout: React.FC<LayoutProps> = ({ children, onOpenSettings, isHist
                         className="p-3 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/50 cursor-pointer group transition-colors"
                     >
                         <div className="flex justify-between items-start mb-1">
-                            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Project Beta v1.{i}</span>
+                            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                              {t('layout.demoProjectName', { count: i })}
+                            </span>
                             <span className="text-[10px] text-zinc-400">{t('layout.hoursAgo', { count: i })}</span>
                         </div>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">/Users/admin/docs/project-beta/v1.{i}</p>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                          {t('layout.demoProjectPath', { count: i })}
+                        </p>
                     </div>
                 ))}
             </div>

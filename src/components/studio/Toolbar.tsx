@@ -183,7 +183,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                             className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none focus:border-indigo-500 transition-colors"
                           >
                             {profiles.length === 0 ? (
-                              <option value="typst/default">typst/default</option>
+                              <option value="typst/default">{t('toolbar.defaultProfile')}</option>
                             ) : (
                               profiles.map((profile) => (
                                 <option key={profile} value={profile}>
