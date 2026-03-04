@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FileAsset, ProjectFile, ViewMode, ResourceItem, DesktopSettings } from '../shared/types';
+import { AssetSelectionInput, FileAsset, ProjectFile, ViewMode, ResourceItem, DesktopSettings } from '../shared/types';
 import { UploadZone } from './UploadZone';
 import { Button } from './Button';
 import {
+  buildConvertArgs,
+  buildPackArgs,
   buildErrorAdvice,
   createWorkspace,
   isDesktopRuntime,
@@ -76,6 +78,21 @@ const baseName = (value: string): string => {
   if (!normalized) return '';
   const parts = normalized.split('/');
   return parts[parts.length - 1] || '';
+};
+
+const toComparablePath = (value: string): string =>
+  normalizePath(value).replace(/^\.?\//, '').replace(/^\/+/, '');
+
+const isResourceMatchedByAsset = (resourcePath: string, asset: FileAsset): boolean => {
+  const resourceComparable = toComparablePath(resourcePath);
+  const resourceFileName = baseName(resourceComparable);
+  const comparableCandidates = [asset.relativePath, asset.name]
+    .map((value) => toComparablePath(value || ''))
+    .filter(Boolean);
+
+  return comparableCandidates.some(
+    (candidate) => candidate === resourceComparable || baseName(candidate) === resourceFileName,
+  );
 };
 
 const fileToBase64 = async (file: File): Promise<string> => {
@@ -312,8 +329,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           if (resource.replacementAssetId || resource.ignored) {
             return { ...resource, isMissing: false };
           }
-          const fileName = baseName(resource.path);
-          const isFound = assets.some((asset) => asset.name === fileName);
+          const isFound = assets.some((asset) => isResourceMatchedByAsset(resource.path, asset));
           return { ...resource, isMissing: !isFound };
         })
         .sort((left, right) => Number(right.isMissing) - Number(left.isMissing)),
@@ -419,12 +435,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     );
   };
 
-  const handleAssetSelect = (files: File[]) => {
-    const newAssets = files.map((file) => ({
+  const handleAssetSelect = (inputs: AssetSelectionInput[]) => {
+    const newAssets = inputs.map(({ file, kind, relativePath }) => ({
       id: Math.random().toString(36).slice(2, 11),
       name: file.name,
       size: file.size,
       type: file.type,
+      kind,
+      relativePath: relativePath ? toComparablePath(relativePath) : undefined,
       file,
     }));
     setAssets((previous) => [...previous, ...newAssets]);
@@ -467,6 +485,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       name: file.name,
       size: file.size,
       type: file.type,
+      kind: 'file' as const,
       file,
     };
     setAssets((previous) => [...previous, nextAsset]);
@@ -507,7 +526,8 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           .filter((asset): asset is FileAsset & { file: File } => Boolean(asset.file))
           .map(async (asset) => ({
             id: asset.id,
-            fileName: asset.name,
+            fileName: baseName(asset.relativePath || asset.name) || asset.name,
+            relativePath: asset.relativePath,
             base64: await fileToBase64(asset.file),
           })),
       );
@@ -525,39 +545,21 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
       const reportPath = `${workspace.workspaceDir}/pack-preflight-report.json`;
       const nextPackOutDir = `${workspace.workspaceDir}/packed`;
-
-      const args: string[] = [
-        'pack',
-        workspace.inputMarkdownPath,
-        '--out-dir',
-        nextPackOutDir,
-        '--preflight',
-        '--strict',
-        '--parent-depth',
-        String(desktopSettings.cliPackParentDepth),
-        `--allow-missing=${desktopSettings.cliPackAllowMissing ? 'true' : 'false'}`,
-        '--report-out',
-        reportPath,
-      ];
-
-      if (workspace.bibliographyPath) {
-        args.push('--bibliography', workspace.bibliographyPath);
-      }
-      if (workspace.assetPaths.length > 0) {
-        args.push('--resource-path', workspace.assetsDir);
-      }
-      if (desktopSettings.pandocPath.trim()) {
-        args.push('--pandoc', desktopSettings.pandocPath.trim());
-      }
-      if (desktopSettings.mermaidPath.trim()) {
-        args.push('--mermaid-mmdc', desktopSettings.mermaidPath.trim());
-      }
-
-      resources.forEach((resource) => {
-        if (!resource.replacementAssetId || resource.ignored) return;
+      const resourceMaps = resources.flatMap((resource) => {
+        if (!resource.replacementAssetId || resource.ignored) return [];
         const mapped = nextAssetMap.get(resource.replacementAssetId);
-        if (!mapped) return;
-        args.push('--resource-map', `${resource.path}=${mapped.path}`);
+        if (!mapped) return [];
+        return [{ from: resource.path, to: mapped.path }];
+      });
+
+      const args = buildPackArgs({
+        settings: desktopSettings,
+        inputMarkdownPath: workspace.inputMarkdownPath,
+        outDir: nextPackOutDir,
+        reportOut: reportPath,
+        bibliographyPath: workspace.bibliographyPath,
+        resourcePaths: workspace.assetPaths.length > 0 ? [workspace.assetsDir] : [],
+        resourceMaps,
       });
 
       setStatusMessage(t('studio.status.runningPack'));
@@ -640,41 +642,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         await delay(600);
       }
 
-      const args: string[] = [
-        'convert',
-        '--input',
-        packedDocumentPath,
-        '--to',
-        'typst',
-        '--profile',
-        selectedProfile,
-        '--out',
+      const args = buildConvertArgs({
+        settings: desktopSettings,
+        inputPath: packedDocumentPath,
+        profile: selectedProfile,
         typOutputPath,
-        '--typst-compile',
-        '--typst-compile-format',
-        'pdf',
-        '--typst-compile-out',
         pdfOutputPath,
-        '--resource-path',
-        packOutDir,
-      ];
-
-      if (desktopSettings.cliKeepIntermediateTypst) {
-        args.push('--typst-compile-keep');
-      }
-
-      if (desktopSettings.pandocPath.trim()) {
-        args.push('--pandoc', desktopSettings.pandocPath.trim());
-      }
-      if (desktopSettings.typstPath.trim()) {
-        args.push('--typst', desktopSettings.typstPath.trim());
-      }
-      if (desktopSettings.mermaidPath.trim()) {
-        args.push('--mermaid-mmdc', desktopSettings.mermaidPath.trim());
-      }
-      if (desktopSettings.cliConvertPipeline.trim()) {
-        args.push('--pipeline', desktopSettings.cliConvertPipeline.trim());
-      }
+        resourcePaths: [packOutDir],
+      });
 
       const { output, resolvedMdshipPath } = await runRuntimeCommand({
         settings: desktopSettings,

@@ -1,9 +1,9 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { FileText, RefreshCw, Book, X, FolderOpen, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { FileText, RefreshCw, Book, X, FolderOpen, AlertTriangle, Undo2, EyeOff } from 'lucide-react';
 import { Button } from '../Button';
 import { UploadZone } from '../UploadZone';
-import { FileAsset, ResourceItem } from '../../shared/types';
+import { AssetSelectionInput, FileAsset, ResourceItem } from '../../shared/types';
 
 interface ConfigurationPanelProps {
   mainFile: File;
@@ -15,7 +15,7 @@ interface ConfigurationPanelProps {
   selectedResourcePath: string | null;
   handleSelectResource: (resource: ResourceItem) => void;
   assets: FileAsset[];
-  handleAssetSelect: (files: File[]) => void;
+  handleAssetSelect: (inputs: AssetSelectionInput[]) => void;
   handleAssetRemove: (id: string) => void;
   setAssets: (assets: FileAsset[]) => void;
   triggerReplace: (path: string) => void;
@@ -166,7 +166,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                       </div>
 
                       {/* Action Buttons */}
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className={`flex items-center gap-1 transition-opacity ${res.ignored ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                         {res.isMissing && !res.ignored && (
                           <Button 
                             size="sm" 
@@ -188,10 +188,10 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                             e.stopPropagation();
                             handleIgnoreResource(res.path, !res.ignored);
                           }}
-                          className={`h-6 w-6 p-0 ${res.ignored ? 'text-zinc-500 bg-zinc-100' : 'text-zinc-400 hover:text-zinc-600'}`}
-                          title={res.ignored ? "Unignore" : "Ignore"}
+                          className={`h-6 w-6 p-0 ${res.ignored ? 'text-zinc-600 bg-zinc-100 dark:bg-zinc-800 dark:text-zinc-300' : 'text-zinc-400 hover:text-zinc-600'}`}
+                          title={res.ignored ? 'Unignore Resource' : 'Ignore Resource'}
                         >
-                          {res.ignored ? <CheckCircle2 className="w-3 h-3" /> : <X className="w-3 h-3" />}
+                          {res.ignored ? <Undo2 className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                         </Button>
                       </div>
                     </div>

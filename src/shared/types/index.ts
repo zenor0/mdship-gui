@@ -10,11 +10,19 @@ export enum ProcessStatus {
 export type ViewState = 'GENERATOR' | 'HISTORY';
 
 export interface FileAsset {
-  id: string; // Added for list management
+  id: string;
   name: string;
   size: number;
   type: string;
+  kind: 'file' | 'folder';
+  relativePath?: string;
   file?: File;
+}
+
+export interface AssetSelectionInput {
+  file: File;
+  kind: 'file' | 'folder';
+  relativePath?: string;
 }
 
 export interface MissingAssetError {
@@ -52,6 +60,7 @@ export interface DesktopSettings {
   cliConfigPath: string;
   cliLogLevel: LogLevelOption;
   cliDebugMode: boolean;
+  cliPackStrict: boolean;
   cliPackParentDepth: number;
   cliPackAllowMissing: boolean;
   cliConvertPipeline: string;

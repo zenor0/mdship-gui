@@ -26,6 +26,7 @@ pub struct WorkspaceAssetInput {
     pub id: String,
     pub file_name: String,
     pub base64: String,
+    pub relative_path: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

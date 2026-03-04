@@ -19,6 +19,7 @@ export interface WorkspaceAssetInput {
   id: string;
   fileName: string;
   base64: string;
+  relativePath?: string;
 }
 
 export interface CreateWorkspaceRequest {

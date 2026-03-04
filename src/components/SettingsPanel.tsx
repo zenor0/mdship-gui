@@ -576,6 +576,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
 
               <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+                <span className="text-sm text-zinc-700 dark:text-zinc-200">{t('settings.cli.packStrict')}</span>
+                <input
+                  type="checkbox"
+                  checked={localSettings.cliPackStrict}
+                  onChange={(e) => handleChange('cliPackStrict', e.target.checked)}
+                  className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                />
+              </label>
+
+              <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
                 <span className="text-sm text-zinc-700 dark:text-zinc-200">{t('settings.cli.packAllowMissing')}</span>
                 <input
                   type="checkbox"

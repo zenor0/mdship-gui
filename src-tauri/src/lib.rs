@@ -14,11 +14,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            runtime::detect_mdship_binaries,
-            runtime::create_mdship_workspace,
-            runtime::list_workspace_files,
-            runtime::read_workspace_text_file,
-            runtime::run_mdship_command,
+            runtime::commands::detect_mdship_binaries,
+            runtime::commands::create_mdship_workspace,
+            runtime::commands::list_workspace_files,
+            runtime::commands::read_workspace_text_file,
+            runtime::commands::run_mdship_command,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

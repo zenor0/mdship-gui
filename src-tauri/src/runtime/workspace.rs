@@ -74,15 +74,25 @@ pub fn create_workspace(request: CreateWorkspaceRequest) -> Result<CreateWorkspa
     let mut asset_paths = Vec::with_capacity(assets.len());
     for asset in assets {
         let file_name = sanitize_file_name(&asset.file_name, "asset.bin");
-        let unique_name = dedupe_file_name(&assets_dir, &file_name);
-        let file_path = assets_dir.join(&unique_name);
+        let relative_path = sanitize_relative_asset_path(
+            asset.relative_path.as_deref().unwrap_or(&file_name),
+            &file_name,
+        );
+        let unique_relative_path = dedupe_relative_asset_path(&assets_dir, &relative_path);
+        let file_path = assets_dir.join(&unique_relative_path);
+        if let Some(parent) = file_path.parent() {
+            fs::create_dir_all(parent).map_err(|err| {
+                format!("failed to create asset parent {}: {err}", parent.display())
+            })?;
+        }
         let payload = decode_base64_payload(&asset.base64)?;
         fs::write(&file_path, payload)
             .map_err(|err| format!("failed to write asset {}: {err}", file_path.display()))?;
+        let stored_name = unique_relative_path.to_string_lossy().replace('\\', "/");
 
         asset_paths.push(WorkspaceAssetPath {
             id: asset.id,
-            file_name: unique_name,
+            file_name: stored_name,
             path: file_path.display().to_string(),
         });
     }
@@ -267,24 +277,75 @@ fn decode_base64_payload(value: &str) -> Result<Vec<u8>, String> {
         .map_err(|err| format!("invalid base64 payload: {err}"))
 }
 
-fn dedupe_file_name(directory: &Path, file_name: &str) -> String {
-    let path = Path::new(file_name);
-    let stem = path
+fn sanitize_relative_asset_path(input: &str, fallback_file_name: &str) -> PathBuf {
+    let normalized = input.trim().replace('\\', "/");
+    let mut segments = Vec::new();
+
+    for segment in normalized.split('/') {
+        let trimmed = segment.trim();
+        if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+            continue;
+        }
+        let sanitized = sanitize_file_name(trimmed, "segment");
+        if sanitized != "." && sanitized != ".." {
+            segments.push(sanitized);
+        }
+    }
+
+    if segments.is_empty() {
+        return PathBuf::from(fallback_file_name);
+    }
+
+    let mut result = PathBuf::new();
+    for segment in segments {
+        result.push(segment);
+    }
+
+    if result.file_name().is_none() {
+        result.push(fallback_file_name);
+    }
+
+    result
+}
+
+fn dedupe_relative_asset_path(directory: &Path, relative_path: &Path) -> PathBuf {
+    if !directory.join(relative_path).exists() {
+        return relative_path.to_path_buf();
+    }
+
+    let parent = relative_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let file_name = relative_path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("file");
+    let file_path = Path::new(file_name);
+    let stem = file_path
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("file");
-    let ext = path.extension().and_then(|value| value.to_str());
+    let ext = file_path.extension().and_then(|value| value.to_str());
 
-    let mut attempt = file_name.to_string();
     let mut index = 1;
-    while directory.join(&attempt).exists() {
-        attempt = match ext {
+    loop {
+        let candidate_name = match ext {
             Some(value) => format!("{stem}-{index}.{value}"),
             None => format!("{stem}-{index}"),
         };
+
+        let candidate = if parent.as_os_str().is_empty() {
+            PathBuf::from(&candidate_name)
+        } else {
+            parent.join(&candidate_name)
+        };
+
+        if !directory.join(&candidate).exists() {
+            return candidate;
+        }
         index += 1;
     }
-    attempt
 }
 
 fn sanitize_file_name(input: &str, fallback: &str) -> String {

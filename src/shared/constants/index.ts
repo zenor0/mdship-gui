@@ -18,6 +18,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   cliConfigPath: '',
   cliLogLevel: 'info',
   cliDebugMode: false,
+  cliPackStrict: true,
   cliPackParentDepth: 2,
   cliPackAllowMissing: true,
   cliConvertPipeline: '',

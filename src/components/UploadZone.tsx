@@ -1,10 +1,10 @@
 import React, { useRef } from 'react';
-import { Upload, FileType, Image, File as FileIcon, X, Plus, Folder } from 'lucide-react';
-import { FileAsset } from '../shared/types';
+import { FileType, Image, File as FileIcon, X, Plus, Folder, FolderOpen } from 'lucide-react';
+import { AssetSelectionInput, FileAsset } from '../shared/types';
 
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;
-  onAssetsSelect: (files: File[]) => void;
+  onAssetsSelect: (inputs: AssetSelectionInput[]) => void;
   onAssetRemove: (id: string) => void;
   mainFile: File | null;
   assets: FileAsset[];
@@ -29,6 +29,27 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
 }) => {
   const mainInputRef = useRef<HTMLInputElement>(null);
   const assetInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  const normalizeFolderRelativePath = (value: string): string | undefined => {
+    const normalized = value.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+    if (!normalized) return undefined;
+    const segments = normalized.split('/').filter(Boolean);
+    if (segments.length <= 1) {
+      return segments[0];
+    }
+    return segments.slice(1).join('/');
+  };
+
+  const mapFiles = (files: FileList, kind: 'file' | 'folder'): AssetSelectionInput[] =>
+    Array.from(files).map((file) => ({
+      file,
+      kind,
+      relativePath:
+        kind === 'folder'
+          ? (normalizeFolderRelativePath(file.webkitRelativePath) || file.name)
+          : undefined,
+    }));
 
   const handleMainChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -38,8 +59,37 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
 
   const handleAssetChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      onAssetsSelect(Array.from(e.target.files));
+      onAssetsSelect(mapFiles(e.target.files, 'file'));
     }
+  };
+
+  const handleFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      onAssetsSelect(mapFiles(e.target.files, 'folder'));
+    }
+  };
+
+  const openFolderPicker = () => {
+    if (!folderInputRef.current || disabled) return;
+    folderInputRef.current.value = '';
+    folderInputRef.current.setAttribute('webkitdirectory', '');
+    folderInputRef.current.setAttribute('directory', '');
+    folderInputRef.current.click();
+  };
+
+  const openFilePicker = () => {
+    if (disabled) return;
+    assetInputRef.current?.click();
+  };
+
+  const hasFolderAssets = assets.some((asset) => asset.kind === 'folder');
+
+  const renderAssetMeta = (asset: FileAsset): string => {
+    const sizeLabel = `${(asset.size / 1024).toFixed(1)} KB`;
+    if (asset.relativePath && asset.relativePath !== asset.name) {
+      return `${asset.relativePath} · ${sizeLabel}`;
+    }
+    return sizeLabel;
   };
 
   return (
@@ -104,11 +154,18 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                  </button>
                )}
                <button 
-                 onClick={() => !disabled && assetInputRef.current?.click()}
+                 onClick={openFilePicker}
                  className="text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
                  disabled={disabled}
                >
                  <Plus className="w-3 h-3" /> Add Files
+               </button>
+               <button
+                 onClick={openFolderPicker}
+                 className="text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+                 disabled={disabled}
+               >
+                 <FolderOpen className="w-3 h-3" /> Add Folder
                </button>
              </div>
           </div>
@@ -121,25 +178,37 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
             onChange={handleAssetChange} 
             disabled={disabled}
           />
+          <input
+            type="file"
+            ref={folderInputRef}
+            className="hidden"
+            multiple
+            onChange={handleFolderChange}
+            disabled={disabled}
+          />
 
           {assets.length === 0 ? (
             <div 
-              onClick={() => !disabled && assetInputRef.current?.click()}
+              onClick={openFilePicker}
               className="flex flex-col items-center justify-center p-6 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800/30 cursor-pointer transition-colors"
             >
               <Folder className="h-5 w-5 text-zinc-400 dark:text-zinc-600 mb-2" />
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">No assets uploaded. (Click to add images, styles, bibtex)</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">No assets uploaded. Click Add Files or Add Folder.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
               {assets.map((asset) => (
                 <div key={asset.id} className="flex items-center p-2 rounded-md border border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm group">
                    <div className="h-8 w-8 bg-zinc-100 dark:bg-zinc-800 rounded flex items-center justify-center mr-3 flex-shrink-0">
-                      <Image className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                      {asset.kind === 'folder'
+                        ? <Folder className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                        : <Image className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />}
                    </div>
                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">{asset.name}</p>
-                      <p className="text-[10px] text-zinc-500 dark:text-zinc-500">{(asset.size / 1024).toFixed(1)} KB</p>
+                      <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate" title={asset.relativePath || asset.name}>
+                        {asset.relativePath || asset.name}
+                      </p>
+                      <p className="text-[10px] text-zinc-500 dark:text-zinc-500">{renderAssetMeta(asset)}</p>
                    </div>
                    <button 
                       onClick={(e) => { e.stopPropagation(); onAssetRemove(asset.id); }}
@@ -151,6 +220,11 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                 </div>
               ))}
             </div>
+          )}
+          {hasFolderAssets && (
+            <p className="text-[10px] text-zinc-500 dark:text-zinc-500">
+              Folder assets keep relative paths and will be added to mdship resource search paths.
+            </p>
           )}
         </div>
       )}
