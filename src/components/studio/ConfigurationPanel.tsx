@@ -71,8 +71,15 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                   <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">{mainFile.name}</p>
                   <p className="text-[10px] text-zinc-500">{(mainFile.size / 1024).toFixed(1)} KB</p>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => setMainFile(null)} className="h-6 w-6 p-0">
-                   <RefreshCw className="w-3 h-3 text-zinc-400" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setMainFile(null)}
+                  className="h-7 w-7 p-0 !px-0 !py-0 bg-zinc-100 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 shrink-0"
+                  title={t('configuration.clearEntryFile')}
+                  aria-label={t('configuration.clearEntryFile')}
+                >
+                   <X className="w-3.5 h-3.5" />
                 </Button>
              </div>
            </div>
@@ -96,8 +103,15 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                         <div className="min-w-0">
                           <p className="text-[10px] font-medium text-zinc-900 dark:text-zinc-100 truncate">{bibFile.name}</p>
                         </div>
-                        <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setBibFile(null); }} className="h-5 w-5 p-0 ml-1">
-                           <X className="w-3 h-3 text-zinc-400" />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => { e.stopPropagation(); setBibFile(null); }}
+                          className="h-6 w-6 p-0 !px-0 !py-0 ml-1 bg-zinc-100 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                          title={t('configuration.clearBibliography')}
+                          aria-label={t('configuration.clearBibliography')}
+                        >
+                           <X className="w-3 h-3" />
                         </Button>
                       </div>
                     ) : (
@@ -129,7 +143,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                     key={`${res.path}-${idx}`}
                     onClick={() => handleSelectResource(res)}
                     className={`
-                      group px-4 py-3 cursor-pointer transition-colors
+                      px-4 py-3 cursor-pointer transition-colors
                       ${selectedResourcePath === res.path ? 'bg-white dark:bg-zinc-800 shadow-sm' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/50'}
                       ${res.ignored ? 'opacity-50 grayscale' : ''}
                     `}
@@ -140,7 +154,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                         <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate font-mono" title={res.path}>
                           {res.path}
                         </p>
-                        <div className="flex items-center justify-between mt-1.5 h-6">
+                        <div className="flex items-center gap-2 mt-1.5 min-h-6">
                           <span className="text-[10px] text-zinc-400">{t('configuration.line', { count: res.lineIndex + 1 })}</span>
                           
                           {/* Status Indicators */}
@@ -150,35 +164,38 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                           {res.ignored && (
                              <span className="text-[10px] text-zinc-400 font-medium">{t('configuration.ignored')}</span>
                           )}
-
-                          {/* Replace Action for Found Resources */}
-                          {!res.isMissing && (
-                            <Button 
-                              size="sm" 
-                              variant="ghost"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                triggerReplace(res.path);
-                              }}
-                              className="h-5 text-[10px] opacity-0 group-hover:opacity-100 transition-opacity px-2 text-zinc-500 hover:text-zinc-900"
-                            >
-                              {t('configuration.replace')}
-                            </Button>
-                          )}
                         </div>
                       </div>
 
                       {/* Action Buttons */}
-                      <div className={`flex items-center gap-1 transition-opacity ${res.ignored ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-                        {res.isMissing && !res.ignored && (
-                          <Button 
-                            size="sm" 
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!res.isMissing && !res.ignored && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
                             onClick={(e) => {
                               e.stopPropagation();
                               triggerReplace(res.path);
                             }}
-                            className="h-6 w-6 p-0 bg-amber-100 text-amber-600 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400"
+                            className="h-6 w-6 p-0 !px-0 !py-0 bg-zinc-100 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                            title={t('configuration.replace')}
+                            aria-label={t('configuration.replace')}
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                          </Button>
+                        )}
+
+                        {res.isMissing && !res.ignored && (
+                          <Button 
+                            size="sm" 
+                            variant="ghost"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              triggerReplace(res.path);
+                            }}
+                            className="h-6 w-6 p-0 !px-0 !py-0 bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-300"
                             title={t('configuration.locateFile')}
+                            aria-label={t('configuration.locateFile')}
                           >
                             <FolderOpen className="w-3 h-3" />
                           </Button>
@@ -191,8 +208,13 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                             e.stopPropagation();
                             handleIgnoreResource(res.path, !res.ignored);
                           }}
-                          className={`h-6 w-6 p-0 ${res.ignored ? 'text-zinc-600 bg-zinc-100 dark:bg-zinc-800 dark:text-zinc-300' : 'text-zinc-400 hover:text-zinc-600'}`}
+                          className={`h-6 w-6 p-0 !px-0 !py-0 ${
+                            res.ignored
+                              ? 'text-zinc-800 bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600'
+                              : 'text-zinc-600 bg-zinc-100 hover:bg-zinc-200 hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100'
+                          }`}
                           title={res.ignored ? t('configuration.unignoreResource') : t('configuration.ignoreResource')}
+                          aria-label={res.ignored ? t('configuration.unignoreResource') : t('configuration.ignoreResource')}
                         >
                           {res.ignored ? <Undo2 className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                         </Button>

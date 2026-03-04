@@ -237,6 +237,8 @@ const ja: ResourceLanguage = {
         entryFile: '入力ファイル',
         bibliography: '参考文献',
         selectBibFile: '.bib ファイルを選択',
+        clearEntryFile: '削除',
+        clearBibliography: '削除',
         resources: 'リソース',
         noExternalResources: '外部リソースは検出されませんでした。',
         line: '{{count}} 行目',

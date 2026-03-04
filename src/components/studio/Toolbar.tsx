@@ -118,7 +118,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               variant="outline"
               onClick={() => handleViewSwitch('edit')}
               disabled={isPacking}
-              className="h-9 w-9 p-0 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
+              className="h-9 w-9 p-0 !px-0 !py-0 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
               title={t('toolbar.backConfigure')}
             >
               <ArrowLeft className="w-5 h-5" />

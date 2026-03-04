@@ -237,6 +237,8 @@ const en: ResourceLanguage = {
         entryFile: 'Entry File',
         bibliography: 'Bibliography',
         selectBibFile: 'Select .bib file',
+        clearEntryFile: 'Remove',
+        clearBibliography: 'Remove',
         resources: 'Resources',
         noExternalResources: 'No external resources detected.',
         line: 'Line {{count}}',

@@ -237,6 +237,8 @@ const zh: ResourceLanguage = {
         entryFile: '入口文件',
         bibliography: '参考文献',
         selectBibFile: '选择 .bib 文件',
+        clearEntryFile: '取消上传',
+        clearBibliography: '移除',
         resources: '资源',
         noExternalResources: '未检测到外部资源。',
         line: '第 {{count}} 行',
