@@ -97,6 +97,9 @@ export const listWorkspaceFiles = async (rootDir: string): Promise<WorkspaceFile
 export const readWorkspaceTextFile = async (path: string): Promise<string> =>
   invokeDesktop<string>('read_workspace_text_file', { path }, 'readWorkspaceTextFile');
 
+export const readWorkspaceFileBase64 = async (path: string): Promise<string> =>
+  invokeDesktop<string>('read_workspace_file_base64', { path }, 'readWorkspaceFileBase64');
+
 export const runCommand = async (request: CommandRequest): Promise<CommandOutput> => {
   const output = await invokeDesktop<CommandOutput>(
     'run_mdship_command',

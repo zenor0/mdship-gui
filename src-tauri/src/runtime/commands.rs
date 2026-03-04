@@ -75,3 +75,8 @@ pub fn list_workspace_files(root_dir: String) -> Result<Vec<WorkspaceFileEntry>,
 pub fn read_workspace_text_file(path: String) -> Result<String, String> {
     workspace::read_workspace_text_file(&path)
 }
+
+#[tauri::command]
+pub fn read_workspace_file_base64(path: String) -> Result<String, String> {
+    workspace::read_workspace_file_base64(&path)
+}

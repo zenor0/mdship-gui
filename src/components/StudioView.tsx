@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AssetSelectionInput, FileAsset, ProjectFile, ViewMode, ResourceItem, DesktopSettings } from '../shared/types';
 import { UploadZone } from './UploadZone';
-import { Button } from './Button';
 import { CollapsibleText } from './CollapsibleText';
 import {
   buildConvertArgs,
@@ -22,6 +21,7 @@ import { AlertTriangle, FileCode, GripVertical, Image as ImageIcon, RefreshCw, S
 import { DebugPanel } from './studio/DebugPanel';
 import { ConfigurationPanel } from './studio/ConfigurationPanel';
 import { ArtifactsPanel } from './studio/ArtifactsPanel';
+import { ArtifactPreview } from './studio/ArtifactPreview';
 import { Toolbar } from './studio/Toolbar';
 import { useTranslation } from 'react-i18next';
 
@@ -984,33 +984,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                         })}
                       </div>
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
-                        {selectedResultFile?.extension === 'pdf' ? (
-                          <div className="text-center space-y-4">
-                            <div className="w-20 h-24 border border-zinc-700 rounded bg-zinc-800 mx-auto flex items-center justify-center shadow-2xl">
-                              <span className="font-bold text-xs text-zinc-500">PDF</span>
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-200">
-                                {selectedResultFile.name}
-                              </p>
-                              <p className="text-xs text-zinc-500 mt-1">{t('studio.generatedByTypst')}</p>
-                            </div>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
-                            >
-                              {t('studio.previewPlaceholder')}
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="text-center text-zinc-600">
-                            <FileCode className="w-12 h-12 mx-auto mb-4 opacity-20" />
-                            <p className="text-sm">{t('studio.selectFilePreview')}</p>
-                          </div>
-                        )}
-                      </div>
+                      <ArtifactPreview file={selectedResultFile} workspaceDir={workspaceDir} />
                     )}
                   </div>
                 </div>

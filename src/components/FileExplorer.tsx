@@ -25,7 +25,7 @@ const FileItem: React.FC<{
     if (file.extension === 'pdf') return <FileText className="w-4 h-4 text-red-500" />;
     if (file.extension === 'md') return <File className="w-4 h-4 text-blue-500" />;
     if (file.extension === 'json') return <FileJson className="w-4 h-4 text-yellow-500" />;
-    if (['png', 'jpg', 'jpeg'].includes(file.extension || '')) return <Image className="w-4 h-4 text-green-500" />;
+    if (['png', 'jpg', 'jpeg', 'svg', 'gif', 'webp', 'bmp'].includes(file.extension || '')) return <Image className="w-4 h-4 text-green-500" />;
     return <File className="w-4 h-4 text-zinc-400" />;
   };
 

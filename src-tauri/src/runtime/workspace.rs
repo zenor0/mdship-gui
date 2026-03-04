@@ -9,6 +9,7 @@ use crate::runtime::types::{
 };
 
 const TEXT_PREVIEW_LIMIT_BYTES: usize = 262_144;
+const BINARY_PREVIEW_LIMIT_BYTES: usize = 33_554_432;
 
 pub fn create_workspace(request: CreateWorkspaceRequest) -> Result<CreateWorkspaceOutput, String> {
     let CreateWorkspaceRequest {
@@ -136,6 +137,30 @@ pub fn read_workspace_text_file(path: &str) -> Result<String, String> {
         text.push_str("\n\n... (truncated)");
     }
     Ok(text)
+}
+
+pub fn read_workspace_file_base64(path: &str) -> Result<String, String> {
+    let file_path = PathBuf::from(path.trim());
+    if !file_path.exists() {
+        return Err(format!("file does not exist: {}", file_path.display()));
+    }
+    if !file_path.is_file() {
+        return Err(format!("path is not a file: {}", file_path.display()));
+    }
+
+    let metadata = fs::metadata(&file_path)
+        .map_err(|err| format!("failed to read file metadata {}: {err}", file_path.display()))?;
+    if metadata.len() > BINARY_PREVIEW_LIMIT_BYTES as u64 {
+        return Err(format!(
+            "file is too large for preview (limit: {} MB): {}",
+            BINARY_PREVIEW_LIMIT_BYTES / (1024 * 1024),
+            file_path.display()
+        ));
+    }
+
+    let bytes = fs::read(&file_path)
+        .map_err(|err| format!("failed to read file {}: {err}", file_path.display()))?;
+    Ok(BASE64_STANDARD.encode(bytes))
 }
 
 fn collect_workspace_entries(
