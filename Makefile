@@ -9,6 +9,7 @@ TAURI_ARGS ?=
 # Optional bundle list for cross builds, e.g. CROSS_BUNDLES=deb or CROSS_BUNDLES="deb appimage".
 # Empty by default and uses --no-bundle.
 CROSS_BUNDLES ?=
+WINDOWS_TARGET ?= x86_64-pc-windows-msvc
 
 .PHONY: help install dev lint web-build release release-cross prepare-target check-target-toolchain \
 	release-linux-x64 release-windows-x64 release-macos-x64 release-macos-arm64 \
@@ -29,7 +30,7 @@ help:
 	@echo "                              Cross build release for a target triple"
 	@echo "                              (default: --no-bundle)"
 	@echo "  make release-linux-x64      Cross build for x86_64-unknown-linux-gnu"
-	@echo "  make release-windows-x64    Cross build for x86_64-pc-windows-gnu"
+	@echo "  make release-windows-x64    Cross build for $(WINDOWS_TARGET)"
 	@echo "  make release-macos-x64      Cross build for x86_64-apple-darwin"
 	@echo "  make release-macos-arm64    Cross build for aarch64-apple-darwin"
 	@echo "  make release-all            Build all presets above"
@@ -55,7 +56,7 @@ release:
 
 prepare-target:
 	@if [ -z "$(TARGET)" ]; then \
-		echo "TARGET is required. Example: make release-cross TARGET=x86_64-pc-windows-gnu"; \
+		echo "TARGET is required. Example: make release-cross TARGET=x86_64-pc-windows-msvc"; \
 		exit 1; \
 	fi
 	$(RUSTUP) target add $(TARGET)
@@ -83,7 +84,7 @@ release-linux-x64:
 	$(MAKE) release-cross TARGET=x86_64-unknown-linux-gnu
 
 release-windows-x64:
-	$(MAKE) release-cross TARGET=x86_64-pc-windows-gnu
+	$(MAKE) release-cross TARGET=$(WINDOWS_TARGET)
 
 release-macos-x64:
 	$(MAKE) release-cross TARGET=x86_64-apple-darwin

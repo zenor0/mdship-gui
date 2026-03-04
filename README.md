@@ -47,7 +47,7 @@ pnpm tauri:build
 
 ```bash
 make release                    # host release bundle
-make release-cross TARGET=x86_64-pc-windows-gnu
+make release-cross TARGET=x86_64-pc-windows-msvc
 make release-linux-x64
 make release-windows-x64
 make release-macos-x64
@@ -57,7 +57,9 @@ make release-macos-arm64
 Notes:
 - Cross builds default to `--no-bundle` for portability.
 - To produce specific Linux bundles on cross builds, pass `CROSS_BUNDLES`, e.g. `make release-cross TARGET=x86_64-unknown-linux-gnu CROSS_BUNDLES=deb`.
-- Windows GNU cross target from Linux/WSL requires MinGW (`gcc-mingw-w64-x86-64` and `binutils-mingw-w64-x86-64`).
+- `make release-windows-x64` now targets `x86_64-pc-windows-msvc` by default.
+- MSVC Windows builds generally require a Windows environment with Visual Studio C++ build tools installed.
+- If you explicitly build `x86_64-pc-windows-gnu` from Linux/WSL, install MinGW (`gcc-mingw-w64-x86-64` and `binutils-mingw-w64-x86-64`).
 - You still need the proper linker/SDK toolchain for each target platform.
 
 ## mdship CLI bridge (initial)
