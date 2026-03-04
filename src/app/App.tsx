@@ -61,9 +61,15 @@ const App: React.FC = () => {
   }, [desktopSettings]);
 
   useEffect(() => {
-    const language = resolveLanguagePreference(desktopSettings.language);
-    window.document.documentElement.lang = language;
-    void i18n.changeLanguage(language);
+    const preferredLanguage = resolveLanguagePreference(desktopSettings.language);
+    void i18n
+      .changeLanguage(preferredLanguage)
+      .then(() => {
+        window.document.documentElement.lang = i18n.resolvedLanguage || 'en';
+      })
+      .catch(() => {
+        window.document.documentElement.lang = 'en';
+      });
   }, [desktopSettings.language]);
 
   // Connect History Event Listener
