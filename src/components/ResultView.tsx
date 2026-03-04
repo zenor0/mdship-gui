@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ProjectFile } from '../types';
+import { ProjectFile } from '../shared/types';
 import { FileExplorer } from './FileExplorer';
 import { Previewer } from './Previewer';
 import { ResizablePanel } from './ResizablePanel';

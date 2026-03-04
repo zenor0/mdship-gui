@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Folder, FileText, Image, FileJson, File, ChevronRight, ChevronDown, Download, Eye, ExternalLink } from 'lucide-react';
-import { ProjectFile } from '../types';
+import { ProjectFile } from '../shared/types';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
 

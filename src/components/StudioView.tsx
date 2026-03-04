@@ -1,23 +1,25 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FileAsset, ProjectFile, ViewMode, ResourceItem, DesktopSettings } from '../types';
+import { FileAsset, ProjectFile, ViewMode, ResourceItem, DesktopSettings } from '../shared/types';
 import { UploadZone } from './UploadZone';
 import { Button } from './Button';
 import {
-  createMdshipWorkspace,
-  isTauri,
+  buildErrorAdvice,
+  createWorkspace,
+  isDesktopRuntime,
   listWorkspaceFiles,
   readWorkspaceTextFile,
+  runCheck,
+  runProfiles,
+  runRuntimeCommand,
   WorkspaceFileEntry,
-} from '../services/mdshipTauri';
+} from '../infrastructure/runtime';
 import { AlertTriangle, FileCode, GripVertical, Image as ImageIcon, RefreshCw, Search } from 'lucide-react';
 import { DebugPanel } from './studio/DebugPanel';
 import { ConfigurationPanel } from './studio/ConfigurationPanel';
 import { ArtifactsPanel } from './studio/ArtifactsPanel';
 import { Toolbar } from './studio/Toolbar';
 import { useTranslation } from 'react-i18next';
-import { runMdshipCheck, runMdshipProfiles, runMdshipRuntimeCommand } from '../services/mdshipSdk';
-import { buildMdshipErrorAdvice } from '../services/mdshipErrorAdvisor';
 
 interface StudioViewProps {
   onShip: () => void;
@@ -143,7 +145,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   }, [desktopSettings.mdshipPath, desktopSettings.cliConfigPath, desktopSettings.cliDebugMode, desktopSettings.cliLogLevel]);
 
   const ensureRuntimeReady = useCallback(async (): Promise<boolean> => {
-    if (!isTauri()) {
+    if (!isDesktopRuntime()) {
       setLastError(t('studio.runtimeWebError'));
       return false;
     }
@@ -155,7 +157,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     setStatusMessage(t('studio.status.checkingRuntime'));
 
     try {
-      const { output, data, resolvedMdshipPath } = await runMdshipCheck({
+      const { output, data, resolvedMdshipPath } = await runCheck({
         settings: desktopSettings,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
         autoResolveBinary: true,
@@ -179,7 +181,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
       return true;
     } catch (error) {
-      const advice = buildMdshipErrorAdvice({
+      const advice = buildErrorAdvice({
         t,
         context: 'runtime',
         error,
@@ -247,7 +249,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   }, [mainFile]);
 
   useEffect(() => {
-    if (!isTauri()) {
+    if (!isDesktopRuntime()) {
       setProfiles(['typst/default']);
       setSelectedProfile('typst/default');
       return;
@@ -264,7 +266,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           return;
         }
 
-        const { data, resolvedMdshipPath } = await runMdshipProfiles({
+        const { data, resolvedMdshipPath } = await runProfiles({
           settings: desktopSettings,
           mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
           autoResolveBinary: true,
@@ -286,7 +288,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         if (!active) return;
         setProfiles(['typst/default']);
         setSelectedProfile('typst/default');
-        const advice = buildMdshipErrorAdvice({
+        const advice = buildErrorAdvice({
           t,
           context: 'profiles',
           error,
@@ -510,7 +512,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           })),
       );
 
-      const workspace = await createMdshipWorkspace({
+      const workspace = await createWorkspace({
         projectName,
         markdownFileName: mainFile.name,
         markdownContent,
@@ -559,7 +561,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       });
 
       setStatusMessage(t('studio.status.runningPack'));
-      const { output, resolvedMdshipPath } = await runMdshipRuntimeCommand({
+      const { output, resolvedMdshipPath } = await runRuntimeCommand({
         settings: desktopSettings,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
         cwd: workspace.workspaceDir,
@@ -601,7 +603,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       setViewMode('preview');
       setStatusMessage(t('studio.status.packReady'));
     } catch (error) {
-      const advice = buildMdshipErrorAdvice({
+      const advice = buildErrorAdvice({
         t,
         context: 'pack',
         error,
@@ -674,7 +676,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         args.push('--pipeline', desktopSettings.cliConvertPipeline.trim());
       }
 
-      const { output, resolvedMdshipPath } = await runMdshipRuntimeCommand({
+      const { output, resolvedMdshipPath } = await runRuntimeCommand({
         settings: desktopSettings,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
         cwd: workspaceDir,
@@ -695,7 +697,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       );
       setStatusMessage(t('studio.status.convertComplete', { name: safeOutputName }));
     } catch (error) {
-      const advice = buildMdshipErrorAdvice({
+      const advice = buildErrorAdvice({
         t,
         context: 'convert',
         error,

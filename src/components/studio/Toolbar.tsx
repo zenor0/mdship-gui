@@ -2,7 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Box, RotateCcw, ArrowRight, ArrowLeft, ChevronDown, Folder } from 'lucide-react';
 import { Button } from '../Button';
-import { ViewMode, ResourceItem } from '../../types';
+import { ViewMode, ResourceItem } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
 
 interface ToolbarProps {

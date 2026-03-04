@@ -1,0 +1,128 @@
+import { invoke } from '@tauri-apps/api/core';
+
+export interface CommandRequest {
+  mdshipPath?: string;
+  args: string[];
+  cwd?: string;
+}
+
+export interface CommandOutput {
+  ok: boolean;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  binaryPath: string;
+  args: string[];
+}
+
+export interface WorkspaceAssetInput {
+  id: string;
+  fileName: string;
+  base64: string;
+}
+
+export interface CreateWorkspaceRequest {
+  projectName?: string;
+  markdownFileName: string;
+  markdownContent: string;
+  bibliographyFileName?: string;
+  bibliographyContent?: string;
+  assets: WorkspaceAssetInput[];
+}
+
+export interface WorkspaceAssetPath {
+  id: string;
+  fileName: string;
+  path: string;
+}
+
+export interface CreateWorkspaceOutput {
+  workspaceDir: string;
+  inputMarkdownPath: string;
+  bibliographyPath: string | null;
+  assetsDir: string;
+  assetPaths: WorkspaceAssetPath[];
+}
+
+export interface WorkspaceFileEntry {
+  id: string;
+  name: string;
+  type: 'file' | 'folder';
+  extension: string | null;
+  content: string | null;
+  children: WorkspaceFileEntry[] | null;
+  path: string;
+  size: number | null;
+}
+
+const DESKTOP_ONLY_ERROR = 'is only available in Tauri runtime.';
+
+const isDesktopRuntimeInternal = (): boolean => {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  return Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+};
+
+const invokeDesktop = async <T>(
+  command: string,
+  payload: Record<string, unknown> | undefined,
+  operationName: string,
+): Promise<T> => {
+  if (!isDesktopRuntimeInternal()) {
+    throw new Error(`${operationName} ${DESKTOP_ONLY_ERROR}`);
+  }
+  return invoke<T>(command, payload);
+};
+
+export const isDesktopRuntime = isDesktopRuntimeInternal;
+
+export const detectRuntimeBinaries = async (): Promise<string[]> => {
+  if (!isDesktopRuntimeInternal()) {
+    return [];
+  }
+  return invoke<string[]>('detect_mdship_binaries');
+};
+
+export const createWorkspace = async (
+  request: CreateWorkspaceRequest,
+): Promise<CreateWorkspaceOutput> =>
+  invokeDesktop<CreateWorkspaceOutput>('create_mdship_workspace', { request }, 'createWorkspace');
+
+export const listWorkspaceFiles = async (rootDir: string): Promise<WorkspaceFileEntry[]> =>
+  invokeDesktop<WorkspaceFileEntry[]>('list_workspace_files', { rootDir }, 'listWorkspaceFiles');
+
+export const readWorkspaceTextFile = async (path: string): Promise<string> =>
+  invokeDesktop<string>('read_workspace_text_file', { path }, 'readWorkspaceTextFile');
+
+export const runCommand = async (request: CommandRequest): Promise<CommandOutput> =>
+  invokeDesktop<CommandOutput>(
+    'run_mdship_command',
+    {
+      request: {
+        mdshipPath: request.mdshipPath?.trim() || null,
+        args: request.args,
+        cwd: request.cwd?.trim() || null,
+      },
+    },
+    'runCommand',
+  );
+
+export const runJsonCommand = async <T>(
+  request: CommandRequest,
+): Promise<{ output: CommandOutput; data: T | null }> => {
+  const output = await runCommand(request);
+
+  if (!output.stdout.trim()) {
+    return { output, data: null };
+  }
+
+  try {
+    return {
+      output,
+      data: JSON.parse(output.stdout) as T,
+    };
+  } catch {
+    return { output, data: null };
+  }
+};

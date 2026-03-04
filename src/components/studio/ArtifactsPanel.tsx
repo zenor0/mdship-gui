@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { Package } from 'lucide-react';
 import { FileExplorer } from '../FileExplorer';
-import { ProjectFile } from '../../types';
+import { ProjectFile } from '../../shared/types';
 
 interface ArtifactsPanelProps {
   projectFiles: ProjectFile[];

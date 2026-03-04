@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { Upload, FileType, Image, File as FileIcon, X, Plus, Folder } from 'lucide-react';
-import { FileAsset } from '../types';
+import { FileAsset } from '../shared/types';
 
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;

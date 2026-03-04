@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Layout } from './components/Layout';
-import { SettingsPanel } from './components/SettingsPanel';
-import { DesktopSettings, LanguageOption } from './types';
-import { DEFAULT_DESKTOP_SETTINGS } from './constants';
-import { StudioView } from './components/StudioView';
-import i18n, { resolveLanguagePreference } from './i18n';
+import { Layout } from '../components/Layout';
+import { SettingsPanel } from '../components/SettingsPanel';
+import { DesktopSettings, LanguageOption } from '../shared/types';
+import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
+import { StudioView } from '../components/StudioView';
+import i18n, { resolveLanguagePreference } from '../shared/i18n';
 
 const normalizeLanguageSetting = (value: unknown): LanguageOption => {
   if (typeof value !== 'string') {

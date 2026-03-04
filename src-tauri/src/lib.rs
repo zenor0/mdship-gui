@@ -1,4 +1,4 @@
-mod mdship;
+mod runtime;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -14,11 +14,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            mdship::detect_mdship_binaries,
-            mdship::create_mdship_workspace,
-            mdship::list_workspace_files,
-            mdship::read_workspace_text_file,
-            mdship::run_mdship_command,
+            runtime::detect_mdship_binaries,
+            runtime::create_mdship_workspace,
+            runtime::list_workspace_files,
+            runtime::read_workspace_text_file,
+            runtime::run_mdship_command,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

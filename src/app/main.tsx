@@ -1,8 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import { DialogProvider } from './components/DialogProvider';
-import './i18n';
+import { DialogProvider } from '../components/DialogProvider';
+import '../shared/i18n';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

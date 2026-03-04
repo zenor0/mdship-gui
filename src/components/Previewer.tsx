@@ -1,6 +1,6 @@
 import React from 'react';
 import { FileText, Image as ImageIcon, FileQuestion } from 'lucide-react';
-import { ProjectFile } from '../types';
+import { ProjectFile } from '../shared/types';
 
 interface PreviewerProps {
   file: ProjectFile | null;

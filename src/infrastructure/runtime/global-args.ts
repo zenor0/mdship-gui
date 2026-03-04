@@ -1,8 +1,8 @@
-import { DesktopSettings } from '../types';
+import { DesktopSettings } from '../../shared/types';
 
-type MdshipGlobalSettings = Pick<DesktopSettings, 'cliConfigPath' | 'cliDebugMode' | 'cliLogLevel'>;
+type GlobalCliSettings = Pick<DesktopSettings, 'cliConfigPath' | 'cliDebugMode' | 'cliLogLevel'>;
 
-export const buildMdshipGlobalArgs = (settings: MdshipGlobalSettings): string[] => {
+export const buildGlobalArgs = (settings: GlobalCliSettings): string[] => {
   const args: string[] = [];
   const configPath = settings.cliConfigPath.trim();
   if (configPath) {
@@ -20,4 +20,3 @@ export const buildMdshipGlobalArgs = (settings: MdshipGlobalSettings): string[] 
 
   return args;
 };
-

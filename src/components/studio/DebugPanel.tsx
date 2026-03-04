@@ -1,6 +1,6 @@
 import React from 'react';
 import { Settings2, X } from 'lucide-react';
-import { ViewMode } from '../../types';
+import { ViewMode } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
 
 interface DebugPanelProps {

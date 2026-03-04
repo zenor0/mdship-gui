@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { FileText, RefreshCw, Book, X, FolderOpen, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Button } from '../Button';
 import { UploadZone } from '../UploadZone';
-import { FileAsset, ResourceItem } from '../../types';
+import { FileAsset, ResourceItem } from '../../shared/types';
 
 interface ConfigurationPanelProps {
   mainFile: File;

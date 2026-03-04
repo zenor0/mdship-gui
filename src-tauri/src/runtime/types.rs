@@ -1,0 +1,73 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MdshipCommandRequest {
+    pub mdship_path: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub cwd: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MdshipCommandOutput {
+    pub ok: bool,
+    pub exit_code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub binary_path: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceAssetInput {
+    pub id: String,
+    pub file_name: String,
+    pub base64: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateWorkspaceRequest {
+    pub project_name: Option<String>,
+    pub markdown_file_name: String,
+    pub markdown_content: String,
+    pub bibliography_file_name: Option<String>,
+    pub bibliography_content: Option<String>,
+    #[serde(default)]
+    pub assets: Vec<WorkspaceAssetInput>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceAssetPath {
+    pub id: String,
+    pub file_name: String,
+    pub path: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateWorkspaceOutput {
+    pub workspace_dir: String,
+    pub input_markdown_path: String,
+    pub bibliography_path: Option<String>,
+    pub assets_dir: String,
+    pub asset_paths: Vec<WorkspaceAssetPath>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFileEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub file_type: String,
+    pub extension: Option<String>,
+    pub content: Option<String>,
+    pub children: Option<Vec<WorkspaceFileEntry>>,
+    pub path: String,
+    pub size: Option<u64>,
+}

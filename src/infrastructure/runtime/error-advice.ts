@@ -1,9 +1,9 @@
 import { TFunction } from 'i18next';
-import { MdshipCommandOutput } from './mdshipTauri';
+import { CommandOutput } from './bridge';
 
-export type MdshipErrorContext = 'scan' | 'runtime' | 'profiles' | 'pack' | 'convert';
+export type ErrorContext = 'scan' | 'runtime' | 'profiles' | 'pack' | 'convert';
 
-type MdshipErrorKind =
+type ErrorKind =
   | 'binaryMissing'
   | 'dependencyMissing'
   | 'permissionDenied'
@@ -14,23 +14,23 @@ type MdshipErrorKind =
   | 'resourceMissing'
   | 'unknown';
 
-interface BuildMdshipErrorAdviceInput {
+interface BuildErrorAdviceInput {
   t: TFunction;
-  context: MdshipErrorContext;
+  context: ErrorContext;
   error?: unknown;
-  output?: MdshipCommandOutput;
+  output?: CommandOutput;
   mdshipPath?: string;
 }
 
 interface ErrorClassification {
-  kind: MdshipErrorKind;
+  kind: ErrorKind;
   dependencyName?: 'pandoc' | 'typst' | 'mmdc' | 'mermaid' | 'latex';
 }
 
-export interface MdshipErrorAdvice {
+export interface ErrorAdvice {
   title: string;
   message: string;
-  kind: MdshipErrorKind;
+  kind: ErrorKind;
 }
 
 const firstNonEmpty = (...values: string[]): string => values.find((value) => value.trim()) || '';
@@ -96,7 +96,7 @@ const classify = (raw: string): ErrorClassification => {
   return { kind: 'unknown' };
 };
 
-const buildFixList = (t: TFunction, kind: MdshipErrorKind, dependencyName?: string): string[] => {
+const buildFixList = (t: TFunction, kind: ErrorKind, dependencyName?: string): string[] => {
   const key = `errors.kinds.${kind}.fixes`;
   const values = [
     t(`${key}.first`, { dependency: dependencyName }),
@@ -106,13 +106,13 @@ const buildFixList = (t: TFunction, kind: MdshipErrorKind, dependencyName?: stri
   return values.filter((value) => !value.startsWith(`${key}.`));
 };
 
-export const buildMdshipErrorAdvice = ({
+export const buildErrorAdvice = ({
   t,
   context,
   error,
   output,
   mdshipPath,
-}: BuildMdshipErrorAdviceInput): MdshipErrorAdvice => {
+}: BuildErrorAdviceInput): ErrorAdvice => {
   const rawError = error instanceof Error ? error.message : (typeof error === 'string' ? error : '');
   const rawOutput = firstNonEmpty(output?.stderr || '', output?.stdout || '');
   const raw = firstNonEmpty(rawError, rawOutput);
@@ -146,4 +146,3 @@ export const buildMdshipErrorAdvice = ({
     kind,
   };
 };
-

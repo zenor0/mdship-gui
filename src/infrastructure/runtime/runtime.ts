@@ -1,13 +1,13 @@
-import { DesktopSettings } from '../types';
-import { buildMdshipGlobalArgs } from './mdshipCliArgs';
-import { detectMdshipBinaries, isTauri, MdshipCommandOutput, runMdshipCommand } from './mdshipTauri';
+import { DesktopSettings } from '../../shared/types';
+import { buildGlobalArgs } from './global-args';
+import { detectRuntimeBinaries, isDesktopRuntime, CommandOutput, runCommand } from './bridge';
 
-export type MdshipRuntimeSettings = Pick<
+export type RuntimeSettings = Pick<
   DesktopSettings,
   'mdshipPath' | 'cliConfigPath' | 'cliDebugMode' | 'cliLogLevel'
 >;
 
-export interface MdshipCheckDependency {
+export interface RuntimeCheckDependency {
   name: string;
   configuredPath?: string;
   foundPath?: string;
@@ -15,31 +15,31 @@ export interface MdshipCheckDependency {
   reasons?: string[];
 }
 
-export interface MdshipCheckReport {
+export interface RuntimeCheckReport {
   version?: string;
   success?: boolean;
   missingCount?: number;
-  dependencies?: MdshipCheckDependency[];
+  dependencies?: RuntimeCheckDependency[];
 }
 
-export interface MdshipProfilesReport {
+export interface RuntimeProfilesReport {
   profiles?: Array<{
     selector?: string;
     format?: string;
   }>;
 }
 
-export interface MdshipRuntimeCommandResult {
-  output: MdshipCommandOutput;
+export interface RuntimeCommandResult {
+  output: CommandOutput;
   resolvedMdshipPath: string;
 }
 
-export interface MdshipRuntimeJsonResult<T> extends MdshipRuntimeCommandResult {
+export interface RuntimeJsonResult<T> extends RuntimeCommandResult {
   data: T | null;
 }
 
-interface RunMdshipRuntimeCommandOptions {
-  settings: MdshipRuntimeSettings;
+interface RunRuntimeCommandOptions {
+  settings: RuntimeSettings;
   args: string[];
   cwd?: string;
   mdshipPath?: string;
@@ -101,7 +101,7 @@ const collectBinaryCandidates = async (preferredPath?: string): Promise<string[]
   const candidates: string[] = [];
   pushUnique(candidates, preferredPath);
 
-  const detected = await detectMdshipBinaries();
+  const detected = await detectRuntimeBinaries();
   for (const candidate of detected) {
     pushUnique(candidates, candidate);
   }
@@ -112,7 +112,7 @@ const collectBinaryCandidates = async (preferredPath?: string): Promise<string[]
   return candidates;
 };
 
-const looksLikeMdshipBinary = (output: MdshipCommandOutput): boolean => {
+const looksLikeMdshipBinary = (output: CommandOutput): boolean => {
   const combined = `${output.stdout}\n${output.stderr}`.toLowerCase();
   return BINARY_HINTS.some((hint) => combined.includes(hint));
 };
@@ -135,7 +135,7 @@ const mergeArgsWithGlobalFlags = (args: string[], globalArgs: string[]): string[
 };
 
 const probeBinaryCandidate = async (candidate: string): Promise<string> => {
-  const output = await runMdshipCommand({
+  const output = await runCommand({
     mdshipPath: candidate,
     args: ['check', '--help'],
   });
@@ -147,9 +147,9 @@ const probeBinaryCandidate = async (candidate: string): Promise<string> => {
   return normalizeCandidate(output.binaryPath) || candidate;
 };
 
-export const resolveMdshipBinaryPath = async (preferredPath?: string): Promise<string> => {
-  if (!isTauri()) {
-    throw new Error('resolveMdshipBinaryPath is only available in Tauri runtime.');
+export const resolveBinaryPath = async (preferredPath?: string): Promise<string> => {
+  if (!isDesktopRuntime()) {
+    throw new Error('resolveBinaryPath is only available in Tauri runtime.');
   }
 
   const candidates = await collectBinaryCandidates(preferredPath);
@@ -170,29 +170,29 @@ export const resolveMdshipBinaryPath = async (preferredPath?: string): Promise<s
   throw new Error('No mdship binary candidate found.');
 };
 
-export const runMdshipRuntimeCommand = async ({
+export const runRuntimeCommand = async ({
   settings,
   args,
   cwd,
   mdshipPath,
   autoResolveBinary = true,
   includeGlobalArgs = true,
-}: RunMdshipRuntimeCommandOptions): Promise<MdshipRuntimeCommandResult> => {
-  if (!isTauri()) {
-    throw new Error('runMdshipRuntimeCommand is only available in Tauri runtime.');
+}: RunRuntimeCommandOptions): Promise<RuntimeCommandResult> => {
+  if (!isDesktopRuntime()) {
+    throw new Error('runRuntimeCommand is only available in Tauri runtime.');
   }
 
   const preferredPath = normalizeCandidate(mdshipPath) || normalizeCandidate(settings.mdshipPath) || undefined;
   const resolvedMdshipPath = autoResolveBinary
-    ? await resolveMdshipBinaryPath(preferredPath)
+    ? await resolveBinaryPath(preferredPath)
     : (preferredPath || 'mdship');
 
-  const globalArgs = buildMdshipGlobalArgs(settings);
+  const globalArgs = buildGlobalArgs(settings);
   const finalArgs = includeGlobalArgs
     ? mergeArgsWithGlobalFlags(args, globalArgs)
     : [...args];
 
-  const output = await runMdshipCommand({
+  const output = await runCommand({
     mdshipPath: resolvedMdshipPath,
     args: finalArgs,
     cwd,
@@ -204,10 +204,10 @@ export const runMdshipRuntimeCommand = async ({
   };
 };
 
-export const runMdshipRuntimeJsonCommand = async <T>(
-  options: RunMdshipRuntimeCommandOptions,
-): Promise<MdshipRuntimeJsonResult<T>> => {
-  const { output, resolvedMdshipPath } = await runMdshipRuntimeCommand(options);
+export const runRuntimeJsonCommand = async <T>(
+  options: RunRuntimeCommandOptions,
+): Promise<RuntimeJsonResult<T>> => {
+  const { output, resolvedMdshipPath } = await runRuntimeCommand(options);
   return {
     output,
     resolvedMdshipPath,
@@ -215,20 +215,20 @@ export const runMdshipRuntimeJsonCommand = async <T>(
   };
 };
 
-interface RunMdshipCheckOptions {
-  settings: MdshipRuntimeSettings;
+interface RunCheckOptions {
+  settings: RuntimeSettings;
   mdshipPath?: string;
   autoResolveBinary?: boolean;
   includeGlobalArgs?: boolean;
 }
 
-export const runMdshipCheck = async ({
+export const runCheck = async ({
   settings,
   mdshipPath,
   autoResolveBinary = true,
   includeGlobalArgs = true,
-}: RunMdshipCheckOptions): Promise<MdshipRuntimeJsonResult<MdshipCheckReport>> =>
-  runMdshipRuntimeJsonCommand<MdshipCheckReport>({
+}: RunCheckOptions): Promise<RuntimeJsonResult<RuntimeCheckReport>> =>
+  runRuntimeJsonCommand<RuntimeCheckReport>({
     settings,
     mdshipPath,
     args: ['check', '--format', 'json'],
@@ -236,18 +236,18 @@ export const runMdshipCheck = async ({
     includeGlobalArgs,
   });
 
-interface RunMdshipProfilesOptions {
-  settings: MdshipRuntimeSettings;
+interface RunProfilesOptions {
+  settings: RuntimeSettings;
   mdshipPath?: string;
   autoResolveBinary?: boolean;
 }
 
-export const runMdshipProfiles = async ({
+export const runProfiles = async ({
   settings,
   mdshipPath,
   autoResolveBinary = true,
-}: RunMdshipProfilesOptions): Promise<MdshipRuntimeJsonResult<MdshipProfilesReport>> =>
-  runMdshipRuntimeJsonCommand<MdshipProfilesReport>({
+}: RunProfilesOptions): Promise<RuntimeJsonResult<RuntimeProfilesReport>> =>
+  runRuntimeJsonCommand<RuntimeProfilesReport>({
     settings,
     mdshipPath,
     args: ['profiles', '--format', 'json'],

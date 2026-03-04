@@ -66,9 +66,9 @@ Notes:
 
 The desktop runtime now uses a 3-layer integration model:
 
-- Rust command bridge: `src-tauri/src/mdship.rs`
-- Low-level Tauri invoke client: `services/mdshipTauri.ts`
-- High-level runtime SDK (binary discovery + command orchestration): `services/mdshipSdk.ts`
+- Rust command bridge: `src-tauri/src/runtime/commands.rs`
+- Low-level Tauri invoke client: `src/infrastructure/runtime/bridge.ts`
+- High-level runtime SDK (binary discovery + command orchestration): `src/infrastructure/runtime/runtime.ts`
 
 Supported subcommands in this stage:
 

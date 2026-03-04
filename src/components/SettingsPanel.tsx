@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
-import { DesktopSettings } from '../types';
+import { DesktopSettings } from '../shared/types';
 import { Button } from './Button';
 import { X, Monitor, HardDrive, Cpu, Palette, Globe, FolderOpen, RefreshCcw, Info, Github, ExternalLink, Trash2, RotateCcw, Sun, Moon, Laptop, Terminal } from 'lucide-react';
-import { DEFAULT_DESKTOP_SETTINGS } from '../constants';
-import { isTauri } from '../services/mdshipTauri';
+import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
-import { buildMdshipErrorAdvice } from '../services/mdshipErrorAdvisor';
 import {
-  MdshipCheckDependency,
-  MdshipCheckReport,
-  resolveMdshipBinaryPath,
-  runMdshipCheck,
-} from '../services/mdshipSdk';
+  RuntimeCheckDependency,
+  RuntimeCheckReport,
+  buildErrorAdvice,
+  isDesktopRuntime,
+  resolveBinaryPath,
+  runCheck as runRuntimeCheck,
+} from '../infrastructure/runtime';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -60,7 +60,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
-  const applyDependencyPaths = (dependencies: MdshipCheckDependency[]) => {
+  const applyDependencyPaths = (dependencies: RuntimeCheckDependency[]) => {
     setLocalSettings((previous) => {
       const next = { ...previous };
       for (const dependency of dependencies) {
@@ -83,12 +83,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     });
   };
 
-  const runCheck = async (options?: {
+  const executeCheck = async (options?: {
     mdshipPath?: string;
     autoResolveBinary?: boolean;
     includeGlobalArgs?: boolean;
-  }): Promise<{ report: MdshipCheckReport | null; resolvedMdshipPath: string }> => {
-    if (!isTauri()) {
+  }): Promise<{ report: RuntimeCheckReport | null; resolvedMdshipPath: string }> => {
+    if (!isDesktopRuntime()) {
       await showAlert({
         title: t('settings.runtime.runtimeUnavailableTitle'),
         message: t('settings.runtime.runtimeUnavailableMessage'),
@@ -96,7 +96,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       return { report: null, resolvedMdshipPath: '' };
     }
 
-    const { output, data, resolvedMdshipPath } = await runMdshipCheck({
+    const { output, data, resolvedMdshipPath } = await runRuntimeCheck({
       settings: localSettings,
       mdshipPath: options?.mdshipPath,
       autoResolveBinary: options?.autoResolveBinary,
@@ -122,7 +122,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
         if (configuredPath) {
           try {
-            await runCheck({
+            await executeCheck({
               mdshipPath: configuredPath,
               autoResolveBinary: false,
               includeGlobalArgs: false,
@@ -133,8 +133,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           }
         }
 
-        const resolvedPath = await resolveMdshipBinaryPath(configuredPath || undefined);
-        await runCheck({
+        const resolvedPath = await resolveBinaryPath(configuredPath || undefined);
+        await executeCheck({
           mdshipPath: resolvedPath,
           autoResolveBinary: false,
           includeGlobalArgs: false,
@@ -143,7 +143,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return;
       }
 
-      const { report } = await runCheck();
+      const { report } = await executeCheck();
       if (!report?.dependencies) return;
 
       const dependencyMap = new Map(report.dependencies.map((item) => [item.name, item]));
@@ -161,7 +161,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       if (dependency?.status === 'ok' && dependency.foundPath) {
         setLocalSettings((previous) => ({ ...previous, [key]: dependency.foundPath }));
       } else {
-        const advice = buildMdshipErrorAdvice({
+        const advice = buildErrorAdvice({
           t,
           context: 'scan',
           error: `${dependencyName} not found`,
@@ -180,7 +180,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         });
       }
     } catch (error) {
-      const advice = buildMdshipErrorAdvice({
+      const advice = buildErrorAdvice({
         t,
         context: 'scan',
         error,
@@ -198,7 +198,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const handleScanAll = async () => {
     setIsScanningAll(true);
     try {
-      const { report } = await runCheck();
+      const { report } = await executeCheck();
       if (!report?.dependencies) return;
       applyDependencyPaths(report.dependencies);
       const missing = report.dependencies.filter((item) => item.status !== 'ok');
@@ -211,7 +211,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return;
       }
 
-      const advice = buildMdshipErrorAdvice({
+      const advice = buildErrorAdvice({
         t,
         context: 'scan',
         error: missing.map((item) => `${item.name} not found`).join('; '),
@@ -233,7 +233,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         ].join('\n'),
       });
     } catch (error) {
-      const advice = buildMdshipErrorAdvice({
+      const advice = buildErrorAdvice({
         t,
         context: 'scan',
         error,

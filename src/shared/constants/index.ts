@@ -1,4 +1,4 @@
-import { DesktopSettings, ProjectFile } from './types';
+import { DesktopSettings, ProjectFile } from '../types';
 
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   theme: 'system',

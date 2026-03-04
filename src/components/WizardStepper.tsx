@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { ProcessStatus } from '../types';
+import { ProcessStatus } from '../shared/types';
 
 interface WizardStepperProps {
   status: ProcessStatus;
