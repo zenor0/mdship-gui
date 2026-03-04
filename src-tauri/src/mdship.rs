@@ -475,27 +475,86 @@ fn resolve_binary_path(configured: Option<String>) -> PathBuf {
 
 fn default_binary_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
+    let mut search_roots = Vec::new();
 
-    if let Ok(manifest_dir) = std::env::var("CARGO_MANIFEST_DIR") {
-        let tauri_dir = PathBuf::from(manifest_dir);
-        if let Some(project_dir) = tauri_dir.parent() {
-            if let Some(workspace_dir) = project_dir.parent() {
-                let sibling = workspace_dir.join("mdship").join("bin").join("mdship");
-                candidates.push(sibling.clone());
+    if let Ok(current_dir) = std::env::current_dir() {
+        collect_ancestor_roots(&mut search_roots, current_dir, 4);
+    }
 
-                #[cfg(target_os = "windows")]
-                {
-                    candidates.push(sibling.with_extension("exe"));
-                }
-            }
+    if let Ok(current_exe) = std::env::current_exe() {
+        if let Some(exe_dir) = current_exe.parent() {
+            collect_ancestor_roots(&mut search_roots, exe_dir.to_path_buf(), 4);
         }
     }
 
+    if let Some(manifest_dir) = option_env!("CARGO_MANIFEST_DIR") {
+        collect_ancestor_roots(&mut search_roots, PathBuf::from(manifest_dir), 4);
+    }
+
+    for root in &search_roots {
+        push_workspace_binary_candidates(&mut candidates, root);
+    }
+
+    push_path_env_candidates(&mut candidates);
     candidates
 }
 
 fn push_unique_candidate(candidates: &mut Vec<String>, value: String) {
     if !candidates.iter().any(|item| item == &value) {
         candidates.push(value);
+    }
+}
+
+fn collect_ancestor_roots(collection: &mut Vec<PathBuf>, start: PathBuf, depth: usize) {
+    let mut current = Some(start);
+    for _ in 0..=depth {
+        let Some(path) = current else {
+            break;
+        };
+        push_unique_path(collection, path.clone());
+        current = path.parent().map(|parent| parent.to_path_buf());
+    }
+}
+
+fn push_workspace_binary_candidates(candidates: &mut Vec<PathBuf>, root: &Path) {
+    for binary_name in mdship_binary_names() {
+        push_unique_path(
+            candidates,
+            root.join("mdship").join("bin").join(binary_name),
+        );
+        push_unique_path(candidates, root.join("bin").join(binary_name));
+    }
+}
+
+fn push_path_env_candidates(candidates: &mut Vec<PathBuf>) {
+    let Some(path_env) = std::env::var_os("PATH") else {
+        return;
+    };
+
+    for directory in std::env::split_paths(&path_env) {
+        for binary_name in mdship_binary_names() {
+            let candidate = directory.join(binary_name);
+            if candidate.is_file() {
+                push_unique_path(candidates, candidate);
+            }
+        }
+    }
+}
+
+fn push_unique_path(collection: &mut Vec<PathBuf>, candidate: PathBuf) {
+    if !collection.iter().any(|item| item == &candidate) {
+        collection.push(candidate);
+    }
+}
+
+fn mdship_binary_names() -> &'static [&'static str] {
+    #[cfg(target_os = "windows")]
+    {
+        &["mdship.exe", "mdship"]
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        &["mdship"]
     }
 }

@@ -62,12 +62,13 @@ Notes:
 - If you explicitly build `x86_64-pc-windows-gnu` from Linux/WSL, install MinGW (`gcc-mingw-w64-x86-64` and `binutils-mingw-w64-x86-64`).
 - You still need the proper linker/SDK toolchain for each target platform.
 
-## mdship CLI bridge (initial)
+## mdship CLI bridge
 
-Initial Tauri commands are wired to run `mdship` from Rust:
+The desktop runtime now uses a 3-layer integration model:
 
-- Rust commands: `src-tauri/src/mdship.rs`
-- Frontend helper: `services/mdshipTauri.ts`
+- Rust command bridge: `src-tauri/src/mdship.rs`
+- Low-level Tauri invoke client: `services/mdshipTauri.ts`
+- High-level runtime SDK (binary discovery + command orchestration): `services/mdshipSdk.ts`
 
 Supported subcommands in this stage:
 
@@ -77,8 +78,10 @@ Supported subcommands in this stage:
 - `convert`
 - `ship`
 
-By default, the bridge resolves `mdship` in this order:
+Binary discovery sources (in priority order) include:
 
-1. Path passed from frontend (`mdshipPath`)
-2. `../mdship/bin/mdship` (dev sibling repo convention)
-3. `mdship` from `PATH`
+1. Frontend-configured path (`mdshipPath`) when provided
+2. `MDSHIP_BIN` environment variable
+3. Workspace-relative candidates such as `../mdship/bin/mdship`
+4. Executable-relative / ancestor candidates
+5. `PATH` entries and final `mdship` fallback

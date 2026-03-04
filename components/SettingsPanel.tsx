@@ -3,11 +3,16 @@ import { DesktopSettings } from '../types';
 import { Button } from './Button';
 import { X, Monitor, HardDrive, Cpu, Palette, Globe, FolderOpen, RefreshCcw, Info, Github, ExternalLink, Trash2, RotateCcw, Sun, Moon, Laptop, Terminal } from 'lucide-react';
 import { DEFAULT_DESKTOP_SETTINGS } from '../constants';
-import { isTauri, runMdshipJsonCommand } from '../services/mdshipTauri';
+import { isTauri } from '../services/mdshipTauri';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
 import { buildMdshipErrorAdvice } from '../services/mdshipErrorAdvisor';
-import { buildMdshipGlobalArgs } from '../services/mdshipCliArgs';
+import {
+  MdshipCheckDependency,
+  MdshipCheckReport,
+  resolveMdshipBinaryPath,
+  runMdshipCheck,
+} from '../services/mdshipSdk';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -17,20 +22,6 @@ interface SettingsPanelProps {
 }
 
 type SettingsTab = 'general' | 'storage' | 'runtime' | 'cli' | 'about';
-
-interface MdshipCheckDependency {
-  name: string;
-  configuredPath?: string;
-  foundPath?: string;
-  status: string;
-  reasons?: string[];
-}
-
-interface MdshipCheckResponse {
-  success?: boolean;
-  missingCount?: number;
-  dependencies?: MdshipCheckDependency[];
-}
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   isOpen,
@@ -92,34 +83,66 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     });
   };
 
-  const runCheck = async (): Promise<{ report: MdshipCheckResponse | null }> => {
+  const runCheck = async (options?: {
+    mdshipPath?: string;
+    autoResolveBinary?: boolean;
+    includeGlobalArgs?: boolean;
+  }): Promise<{ report: MdshipCheckReport | null; resolvedMdshipPath: string }> => {
     if (!isTauri()) {
       await showAlert({
         title: t('settings.runtime.runtimeUnavailableTitle'),
         message: t('settings.runtime.runtimeUnavailableMessage'),
       });
-      return { report: null };
+      return { report: null, resolvedMdshipPath: '' };
     }
 
-    const { output, data } = await runMdshipJsonCommand<MdshipCheckResponse>({
-      mdshipPath: localSettings.mdshipPath,
-      args: ['check', '--format', 'json', ...buildMdshipGlobalArgs(localSettings)],
+    const { output, data, resolvedMdshipPath } = await runMdshipCheck({
+      settings: localSettings,
+      mdshipPath: options?.mdshipPath,
+      autoResolveBinary: options?.autoResolveBinary,
+      includeGlobalArgs: options?.includeGlobalArgs,
     });
 
-    if (output.binaryPath) {
-      setLocalSettings((previous) => ({ ...previous, mdshipPath: output.binaryPath }));
+    if (resolvedMdshipPath) {
+      setLocalSettings((previous) => ({ ...previous, mdshipPath: resolvedMdshipPath }));
     }
 
     if (!output.ok) {
       throw new Error(output.stderr || output.stdout || 'mdship check failed');
     }
 
-    return { report: data };
+    return { report: data, resolvedMdshipPath };
   };
 
   const handleScanPath = async (key: keyof DesktopSettings) => {
     setIsScanning(key as string);
     try {
+      if (key === 'mdshipPath') {
+        const configuredPath = localSettings.mdshipPath.trim();
+
+        if (configuredPath) {
+          try {
+            await runCheck({
+              mdshipPath: configuredPath,
+              autoResolveBinary: false,
+              includeGlobalArgs: false,
+            });
+            return;
+          } catch {
+            // fallback to discovery flow below
+          }
+        }
+
+        const resolvedPath = await resolveMdshipBinaryPath(configuredPath || undefined);
+        await runCheck({
+          mdshipPath: resolvedPath,
+          autoResolveBinary: false,
+          includeGlobalArgs: false,
+        });
+        setLocalSettings((previous) => ({ ...previous, mdshipPath: resolvedPath }));
+        return;
+      }
+
       const { report } = await runCheck();
       if (!report?.dependencies) return;
 
