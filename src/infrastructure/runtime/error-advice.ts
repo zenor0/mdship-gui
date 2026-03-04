@@ -1,5 +1,6 @@
 import { TFunction } from 'i18next';
 import { CommandOutput } from './bridge';
+import { sanitizeTerminalOutput } from './sanitize';
 
 export type ErrorContext = 'scan' | 'runtime' | 'profiles' | 'pack' | 'convert';
 
@@ -34,6 +35,47 @@ export interface ErrorAdvice {
 }
 
 const firstNonEmpty = (...values: string[]): string => values.find((value) => value.trim()) || '';
+const MAX_DEBUG_TEXT_LENGTH = 4000;
+
+const truncate = (value: string): string =>
+  value.length > MAX_DEBUG_TEXT_LENGTH
+    ? `${value.slice(0, MAX_DEBUG_TEXT_LENGTH)}...(truncated)`
+    : value;
+
+const extractErrorMessage = (error: unknown): string => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === 'string') {
+    return error;
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    return typeof message === 'string' ? message : '';
+  }
+  return '';
+};
+
+const isCommandOutput = (value: unknown): value is CommandOutput => {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<CommandOutput>;
+  return (
+    typeof candidate.ok === 'boolean'
+    && (typeof candidate.exitCode === 'number' || candidate.exitCode === null)
+    && typeof candidate.stdout === 'string'
+    && typeof candidate.stderr === 'string'
+    && typeof candidate.binaryPath === 'string'
+    && Array.isArray(candidate.args)
+  );
+};
+
+const extractEmbeddedOutput = (error: unknown): CommandOutput | undefined => {
+  if (!error || typeof error !== 'object' || !('output' in error)) {
+    return undefined;
+  }
+  const output = (error as { output?: unknown }).output;
+  return isCommandOutput(output) ? output : undefined;
+};
 
 const normalizeDependencyName = (raw: string): ErrorClassification['dependencyName'] => {
   const lowered = raw.toLowerCase();
@@ -113,10 +155,12 @@ export const buildErrorAdvice = ({
   output,
   mdshipPath,
 }: BuildErrorAdviceInput): ErrorAdvice => {
-  const rawError = error instanceof Error ? error.message : (typeof error === 'string' ? error : '');
-  const rawOutput = firstNonEmpty(output?.stderr || '', output?.stdout || '');
-  const raw = firstNonEmpty(rawError, rawOutput);
-  const { kind, dependencyName } = classify(raw);
+  const effectiveOutput = output || extractEmbeddedOutput(error);
+  const rawError = sanitizeTerminalOutput(extractErrorMessage(error));
+  const rawOutput = sanitizeTerminalOutput(firstNonEmpty(effectiveOutput?.stderr || '', effectiveOutput?.stdout || ''));
+  const classifySource = firstNonEmpty(`${rawOutput}\n${rawError}`.trim(), rawOutput, rawError);
+  const displayRaw = firstNonEmpty(rawOutput, rawError);
+  const { kind, dependencyName } = classify(classifySource);
 
   const contextTitleKey = `errors.context.${context}.title`;
   const contextTitle = t(contextTitleKey);
@@ -130,7 +174,7 @@ export const buildErrorAdvice = ({
       : description;
 
   const fixes = buildFixList(t, kind, dependencyName).map((item, index) => `${index + 1}. ${item}`);
-  const rawSnippet = raw.trim().slice(0, 320);
+  const rawSnippet = displayRaw.trim();
 
   const messageParts = [fallbackDescription];
   if (fixes.length > 0) {
@@ -139,6 +183,18 @@ export const buildErrorAdvice = ({
   if (rawSnippet) {
     messageParts.push(`${t('errors.rawOutputTitle')}\n${rawSnippet}`);
   }
+
+  console.log('[mdship] runtime error', {
+    context,
+    kind,
+    dependencyName: dependencyName || null,
+    mdshipPath: mdshipPath || null,
+    binaryPath: effectiveOutput?.binaryPath || null,
+    args: effectiveOutput?.args || null,
+    exitCode: effectiveOutput?.exitCode ?? null,
+    error: rawError ? truncate(rawError) : null,
+    output: rawOutput ? truncate(rawOutput) : null,
+  });
 
   return {
     title,

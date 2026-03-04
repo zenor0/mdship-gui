@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from './Button';
+import { CollapsibleText } from './CollapsibleText';
 import { useTranslation } from 'react-i18next';
 
 interface AlertOptions {
@@ -98,7 +99,14 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               </div>
               <div className="space-y-1">
                 <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{dialog.title}</h3>
-                <p className="text-sm text-zinc-600 dark:text-zinc-300 whitespace-pre-wrap break-words">{dialog.message}</p>
+                <CollapsibleText
+                  text={dialog.message}
+                  className="text-sm text-zinc-600 dark:text-zinc-300"
+                  textClassName="whitespace-pre-wrap break-words"
+                  detailsContentClassName="max-h-72 overflow-y-auto pr-1 text-xs font-mono"
+                  collapsedMaxChars={1200}
+                  collapsedMaxLines={14}
+                />
               </div>
             </div>
 

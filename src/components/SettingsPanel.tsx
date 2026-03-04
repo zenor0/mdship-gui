@@ -108,7 +108,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
 
     if (!output.ok) {
-      throw new Error(output.stderr || output.stdout || 'mdship check failed');
+      throw {
+        message: output.stderr || output.stdout || 'mdship check failed',
+        output,
+      };
     }
 
     return { report: data, resolvedMdshipPath };

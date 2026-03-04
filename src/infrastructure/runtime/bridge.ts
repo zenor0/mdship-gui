@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { sanitizeTerminalOutput } from './sanitize';
 
 export interface CommandRequest {
   mdshipPath?: string;
@@ -96,8 +97,8 @@ export const listWorkspaceFiles = async (rootDir: string): Promise<WorkspaceFile
 export const readWorkspaceTextFile = async (path: string): Promise<string> =>
   invokeDesktop<string>('read_workspace_text_file', { path }, 'readWorkspaceTextFile');
 
-export const runCommand = async (request: CommandRequest): Promise<CommandOutput> =>
-  invokeDesktop<CommandOutput>(
+export const runCommand = async (request: CommandRequest): Promise<CommandOutput> => {
+  const output = await invokeDesktop<CommandOutput>(
     'run_mdship_command',
     {
       request: {
@@ -108,6 +109,13 @@ export const runCommand = async (request: CommandRequest): Promise<CommandOutput
     },
     'runCommand',
   );
+
+  return {
+    ...output,
+    stdout: sanitizeTerminalOutput(output.stdout),
+    stderr: sanitizeTerminalOutput(output.stderr),
+  };
+};
 
 export const runJsonCommand = async <T>(
   request: CommandRequest,

@@ -13,6 +13,7 @@ const resources = {
         cancel: 'Cancel',
         confirm: 'Confirm',
         ok: 'OK',
+        showFullDetails: 'Show full details',
       },
       titleBar: {
         history: 'History',
@@ -305,6 +306,7 @@ const resources = {
         cancel: '取消',
         confirm: '确认',
         ok: '确定',
+        showFullDetails: '展开完整内容',
       },
       titleBar: {
         history: '历史记录',
@@ -597,6 +599,7 @@ const resources = {
         cancel: 'キャンセル',
         confirm: '確認',
         ok: 'OK',
+        showFullDetails: '詳細を展開',
       },
       titleBar: {
         history: '履歴',

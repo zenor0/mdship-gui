@@ -3,10 +3,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { AssetSelectionInput, FileAsset, ProjectFile, ViewMode, ResourceItem, DesktopSettings } from '../shared/types';
 import { UploadZone } from './UploadZone';
 import { Button } from './Button';
+import { CollapsibleText } from './CollapsibleText';
 import {
   buildConvertArgs,
   buildPackArgs,
   buildErrorAdvice,
+  CommandOutput,
   createWorkspace,
   isDesktopRuntime,
   listWorkspaceFiles,
@@ -172,6 +174,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     }
 
     setStatusMessage(t('studio.status.checkingRuntime'));
+    let failedOutput: CommandOutput | undefined;
 
     try {
       const { output, data, resolvedMdshipPath } = await runCheck({
@@ -179,6 +182,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
         autoResolveBinary: true,
       });
+      failedOutput = output;
 
       if (!output.ok) {
         throw new Error(output.stderr || output.stdout || 'mdship runtime check failed');
@@ -202,6 +206,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         t,
         context: 'runtime',
         error,
+        output: failedOutput,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
       });
       setLastError(advice.message);
@@ -274,6 +279,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
     let active = true;
     const loadProfiles = async () => {
+      let failedOutput: CommandOutput | undefined;
       try {
         const runtimeOk = await ensureRuntimeReady();
         if (!runtimeOk) {
@@ -283,11 +289,15 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           return;
         }
 
-        const { data, resolvedMdshipPath } = await runProfiles({
+        const { output, data, resolvedMdshipPath } = await runProfiles({
           settings: desktopSettings,
           mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
           autoResolveBinary: true,
         });
+        failedOutput = output;
+        if (!output.ok) {
+          throw new Error(output.stderr || output.stdout || 'mdship profiles failed');
+        }
 
         if (resolvedMdshipPath) {
           setRuntimeMdshipPath(resolvedMdshipPath);
@@ -309,6 +319,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           t,
           context: 'profiles',
           error,
+          output: failedOutput,
           mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
         });
         setLastError(advice.message);
@@ -513,6 +524,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     setLastError(null);
     setIsPacking(true);
     setStatusMessage(t('studio.status.preparingWorkspace'));
+    let failedOutput: CommandOutput | undefined;
 
     try {
       if (simulateSlow) {
@@ -570,6 +582,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         args,
         autoResolveBinary: true,
       });
+      failedOutput = output;
       if (resolvedMdshipPath) {
         setRuntimeMdshipPath(resolvedMdshipPath);
       }
@@ -609,6 +622,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         t,
         context: 'pack',
         error,
+        output: failedOutput,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
       });
       setLastError(advice.message);
@@ -636,6 +650,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     setLastError(null);
     setIsConverting(true);
     setStatusMessage(t('studio.status.runningConvert'));
+    let failedOutput: CommandOutput | undefined;
 
     try {
       if (simulateSlow) {
@@ -658,6 +673,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         args,
         autoResolveBinary: true,
       });
+      failedOutput = output;
       if (resolvedMdshipPath) {
         setRuntimeMdshipPath(resolvedMdshipPath);
       }
@@ -676,6 +692,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         t,
         context: 'convert',
         error,
+        output: failedOutput,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
       });
       setLastError(advice.message);
@@ -921,7 +938,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                       {lastError ? (
                         <div className="flex items-start gap-2 text-red-600 dark:text-red-400">
                           <AlertTriangle className="w-3.5 h-3.5 mt-0.5" />
-                          <span className="whitespace-pre-wrap break-words">{lastError}</span>
+                          <CollapsibleText
+                            text={lastError}
+                            className="flex-1"
+                            textClassName="whitespace-pre-wrap break-words"
+                            detailsContentClassName="max-h-64 overflow-y-auto pr-2 font-mono text-[11px]"
+                            collapsedMaxChars={900}
+                            collapsedMaxLines={10}
+                          />
                         </div>
                       ) : (
                         <span className="text-zinc-500 dark:text-zinc-400">{statusMessage}</span>

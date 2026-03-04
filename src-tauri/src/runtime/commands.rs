@@ -26,6 +26,10 @@ pub fn run_mdship_command(request: MdshipCommandRequest) -> Result<MdshipCommand
     let binary_path = binary::resolve_binary_path(request.mdship_path.as_deref());
     let mut command = Command::new(&binary_path);
     command.args(&request.args);
+    command.env("NO_COLOR", "1");
+    command.env("CLICOLOR", "0");
+    command.env("CLICOLOR_FORCE", "0");
+    command.env("TERM", "dumb");
 
     if let Some(cwd) = request
         .cwd

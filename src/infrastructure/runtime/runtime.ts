@@ -52,6 +52,7 @@ const BINARY_HINTS = [
   'mdship check',
   'package and convert markdown deliverables',
 ];
+const MAX_LOG_TEXT_LENGTH = 4000;
 
 const normalizeCandidate = (value?: string | null): string | null => {
   const trimmed = (value || '').trim();
@@ -96,6 +97,11 @@ const parseJsonPayload = <T>(raw: string): T | null => {
     return null;
   }
 };
+
+const truncateForLog = (value: string): string =>
+  value.length > MAX_LOG_TEXT_LENGTH
+    ? `${value.slice(0, MAX_LOG_TEXT_LENGTH)}...(truncated)`
+    : value;
 
 const collectBinaryCandidates = async (preferredPath?: string): Promise<string[]> => {
   const candidates: string[] = [];
@@ -197,6 +203,17 @@ export const runRuntimeCommand = async ({
     args: finalArgs,
     cwd,
   });
+
+  if (!output.ok) {
+    console.log('[mdship] command failed', {
+      binaryPath: output.binaryPath || resolvedMdshipPath,
+      args: output.args,
+      cwd: cwd || null,
+      exitCode: output.exitCode,
+      stdout: output.stdout ? truncateForLog(output.stdout) : null,
+      stderr: output.stderr ? truncateForLog(output.stderr) : null,
+    });
+  }
 
   return {
     output,
