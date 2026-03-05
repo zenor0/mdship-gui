@@ -11,6 +11,7 @@ import {
   createWorkspace,
   isDesktopRuntime,
   listWorkspaceFiles,
+  pickMarkdownFile,
   readWorkspaceTextFile,
   runCheck,
   runProfiles,
@@ -109,9 +110,38 @@ const fileToBase64 = async (file: File): Promise<string> => {
   return btoa(binary);
 };
 
+const getNativeFilePath = (file: File | null): string | null => {
+  if (!file) return null;
+  const candidate = (file as File & { path?: unknown }).path;
+  if (typeof candidate !== 'string') return null;
+  const trimmed = candidate.trim();
+  if (!trimmed || /fakepath/i.test(trimmed)) return null;
+  return trimmed;
+};
+
+const getParentDirectory = (filePath: string): string | null => {
+  const trimmed = filePath.trim();
+  if (!trimmed) return null;
+
+  const lastForwardSlash = trimmed.lastIndexOf('/');
+  const lastBackSlash = trimmed.lastIndexOf('\\');
+  const separatorIndex = Math.max(lastForwardSlash, lastBackSlash);
+  if (separatorIndex < 0) return null;
+  if (separatorIndex === 0) {
+    return trimmed.startsWith('/') ? '/' : null;
+  }
+
+  const parent = trimmed.slice(0, separatorIndex);
+  if (/^[a-zA-Z]:$/.test(parent)) {
+    return `${parent}${trimmed[separatorIndex]}`;
+  }
+  return parent;
+};
+
 export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const { t } = useTranslation();
   const [mainFile, setMainFile] = useState<File | null>(null);
+  const [mainFileSourcePath, setMainFileSourcePath] = useState<string | null>(null);
   const [mdContent, setMdContent] = useState<string>('');
   const [assets, setAssets] = useState<FileAsset[]>([]);
   const [resources, setResources] = useState<ResourceItem[]>([]);
@@ -151,6 +181,26 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
   const showLoading = isPacking || isConverting;
+
+  const handleMainFileChange = useCallback((file: File | null) => {
+    setMainFile(file);
+    setMainFileSourcePath(getNativeFilePath(file));
+  }, []);
+
+  const handlePickMainFileNative = useCallback(async () => {
+    if (!isDesktopRuntime()) return;
+    try {
+      const picked = await pickMarkdownFile();
+      if (!picked) return;
+      const nextFile = new File([picked.content], picked.fileName, { type: 'text/markdown' });
+      setMainFile(nextFile);
+      setMainFileSourcePath(picked.path);
+      setLastError(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setLastError(message || 'Failed to pick markdown file.');
+    }
+  }, []);
 
   useEffect(() => {
     if (!desktopSettings.enableDebugPanel) {
@@ -250,6 +300,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   useEffect(() => {
     if (!mainFile) {
+      setMainFileSourcePath(null);
       setMdContent('');
       setResources([]);
       setProjectName(t('studio.untitledProject'));
@@ -557,6 +608,9 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
       const reportPath = `${workspace.workspaceDir}/pack-preflight-report.json`;
       const nextPackOutDir = `${workspace.workspaceDir}/packed`;
+      const markdownSourcePath = mainFileSourcePath || getNativeFilePath(mainFile) || workspace.inputMarkdownPath;
+      const packCwd = getParentDirectory(markdownSourcePath) || workspace.workspaceDir;
+      const bibliographySourcePath = getNativeFilePath(bibFile) || workspace.bibliographyPath;
       const resourceMaps = resources.flatMap((resource) => {
         if (!resource.replacementAssetId || resource.ignored) return [];
         const mapped = nextAssetMap.get(resource.replacementAssetId);
@@ -566,11 +620,11 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
       const args = buildPackArgs({
         settings: desktopSettings,
-        inputMarkdownPath: workspace.inputMarkdownPath,
+        inputMarkdownPath: markdownSourcePath,
         outDir: nextPackOutDir,
         reportOut: reportPath,
-        bibliographyPath: workspace.bibliographyPath,
-        resourcePaths: workspace.assetPaths.length > 0 ? [workspace.assetsDir] : [],
+        bibliographyPath: bibliographySourcePath,
+        resourcePaths: workspace.assetPaths.length > 0 ? [workspace.assetsDir, packCwd] : [packCwd],
         resourceMaps,
       });
 
@@ -578,7 +632,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       const { output, resolvedMdshipPath } = await runRuntimeCommand({
         settings: desktopSettings,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
-        cwd: workspace.workspaceDir,
+        cwd: packCwd,
         args,
         autoResolveBinary: true,
       });
@@ -713,7 +767,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const handleReset = () => {
     setViewMode('edit');
-    setMainFile(null);
+    handleMainFileChange(null);
     setBibFile(null);
     setAssets([]);
     setProjectFiles([]);
@@ -749,7 +803,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           simulateSlow={simulateSlow}
           setSimulateSlow={setSimulateSlow}
           setResources={setResources}
-          setMainFile={setMainFile}
+          setMainFile={handleMainFileChange}
         />
       )}
 
@@ -780,7 +834,8 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
                 <UploadZone
                   mainFile={null}
-                  onMainFileSelect={setMainFile}
+                  onMainFileSelect={handleMainFileChange}
+                  onMainFileSelectNative={isDesktopRuntime() ? handlePickMainFileNative : undefined}
                   assets={[]}
                   onAssetsSelect={() => {}}
                   onAssetRemove={() => {}}
@@ -845,7 +900,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                   >
                     <ConfigurationPanel
                       mainFile={mainFile}
-                      setMainFile={setMainFile}
+                      setMainFile={handleMainFileChange}
                       bibFile={bibFile}
                       setBibFile={setBibFile}
                       bibInputRef={bibInputRef}

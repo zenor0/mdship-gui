@@ -148,8 +148,12 @@ pub fn read_workspace_file_base64(path: &str) -> Result<String, String> {
         return Err(format!("path is not a file: {}", file_path.display()));
     }
 
-    let metadata = fs::metadata(&file_path)
-        .map_err(|err| format!("failed to read file metadata {}: {err}", file_path.display()))?;
+    let metadata = fs::metadata(&file_path).map_err(|err| {
+        format!(
+            "failed to read file metadata {}: {err}",
+            file_path.display()
+        )
+    })?;
     if metadata.len() > BINARY_PREVIEW_LIMIT_BYTES as u64 {
         return Err(format!(
             "file is too large for preview (limit: {} MB): {}",

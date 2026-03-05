@@ -57,6 +57,12 @@ export interface WorkspaceFileEntry {
   size: number | null;
 }
 
+export interface PickedTextFile {
+  path: string;
+  fileName: string;
+  content: string;
+}
+
 const DESKTOP_ONLY_ERROR = 'is only available in Tauri runtime.';
 
 const isDesktopRuntimeInternal = (): boolean => {
@@ -99,6 +105,9 @@ export const readWorkspaceTextFile = async (path: string): Promise<string> =>
 
 export const readWorkspaceFileBase64 = async (path: string): Promise<string> =>
   invokeDesktop<string>('read_workspace_file_base64', { path }, 'readWorkspaceFileBase64');
+
+export const pickMarkdownFile = async (): Promise<PickedTextFile | null> =>
+  invokeDesktop<PickedTextFile | null>('pick_markdown_file', undefined, 'pickMarkdownFile');
 
 export const runCommand = async (request: CommandRequest): Promise<CommandOutput> => {
   const output = await invokeDesktop<CommandOutput>(

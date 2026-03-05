@@ -1,9 +1,10 @@
+use std::fs;
 use std::process::Command;
 
 use crate::runtime::binary;
 use crate::runtime::types::{
     CreateWorkspaceOutput, CreateWorkspaceRequest, MdshipCommandOutput, MdshipCommandRequest,
-    WorkspaceFileEntry,
+    PickedTextFile, WorkspaceFileEntry,
 };
 use crate::runtime::workspace;
 
@@ -79,4 +80,30 @@ pub fn read_workspace_text_file(path: String) -> Result<String, String> {
 #[tauri::command]
 pub fn read_workspace_file_base64(path: String) -> Result<String, String> {
     workspace::read_workspace_file_base64(&path)
+}
+
+#[tauri::command]
+pub fn pick_markdown_file() -> Result<Option<PickedTextFile>, String> {
+    let picked = rfd::FileDialog::new()
+        .add_filter("Markdown", &["md", "markdown"])
+        .pick_file();
+
+    let Some(path) = picked else {
+        return Ok(None);
+    };
+
+    let content_bytes = fs::read(&path)
+        .map_err(|err| format!("failed to read selected file {}: {err}", path.display()))?;
+    let content = String::from_utf8_lossy(&content_bytes).into_owned();
+    let file_name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("document.md")
+        .to_string();
+
+    Ok(Some(PickedTextFile {
+        path: path.display().to_string(),
+        file_name,
+        content,
+    }))
 }

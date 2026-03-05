@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;
+  onMainFileSelectNative?: () => Promise<void> | void;
   onAssetsSelect: (inputs: AssetSelectionInput[]) => void;
   onAssetRemove: (id: string) => void;
   mainFile: File | null;
@@ -18,6 +19,7 @@ interface UploadZoneProps {
 
 export const UploadZone: React.FC<UploadZoneProps> = ({ 
   onMainFileSelect, 
+  onMainFileSelectNative,
   onAssetsSelect,
   onAssetRemove,
   mainFile,
@@ -85,6 +87,15 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
     assetInputRef.current?.click();
   };
 
+  const openMainPicker = () => {
+    if (disabled) return;
+    if (onMainFileSelectNative) {
+      void Promise.resolve(onMainFileSelectNative());
+      return;
+    }
+    mainInputRef.current?.click();
+  };
+
   const hasFolderAssets = assets.some((asset) => asset.kind === 'folder');
 
   const renderAssetMeta = (asset: FileAsset): string => {
@@ -106,7 +117,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                ? 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50' 
                : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800/30'}
           `}
-          onClick={() => !disabled && mainInputRef.current?.click()}
+          onClick={openMainPicker}
         >
           <input 
             type="file" 

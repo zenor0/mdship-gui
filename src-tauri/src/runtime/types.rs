@@ -72,3 +72,11 @@ pub struct WorkspaceFileEntry {
     pub path: String,
     pub size: Option<u64>,
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedTextFile {
+    pub path: String,
+    pub file_name: String,
+    pub content: String,
+}
