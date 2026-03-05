@@ -85,3 +85,25 @@ Binary discovery sources (in priority order) include:
 3. Workspace-relative candidates such as `../mdship/bin/mdship`
 4. Executable-relative / ancestor candidates
 5. `PATH` entries and final `mdship` fallback
+
+### Structured error contract (CLI <-> GUI)
+
+The desktop bridge now returns a stable error envelope for every command failure:
+
+- `ok=false` on failure (instead of relying on thrown invoke strings)
+- `error.source`: `bridge` | `cli`
+- `error.code`: stable machine-readable code (for UI classification)
+- `error.kind`: optional semantic kind (e.g. `dependencyMissing`, `configInvalid`)
+- `error.message`: normalized human-readable message
+- `error.suggestions`: optional fix suggestions from CLI
+- `error.details`: optional structured payload
+
+Current compatibility behavior:
+
+1. Bridge-level failures (invalid args, unsupported subcommand, spawn failure) are generated in Tauri with structured codes.
+2. CLI failures can optionally emit JSON error payloads in stdout/stderr:
+   - full JSON object with `code`/`message` (or `{ "error": { ... } }`)
+   - a line prefixed with `MDSHIP_ERROR_JSON:`
+3. If no structured payload is present, bridge falls back to `CLI_NON_ZERO_EXIT`.
+
+GUI consumes this envelope first, then falls back to legacy string matching for backwards compatibility.

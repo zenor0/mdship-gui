@@ -6,6 +6,7 @@ import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
 import {
+  assertRuntimeCommandOk,
   RuntimeCheckDependency,
   RuntimeCheckReport,
   buildErrorAdvice,
@@ -107,12 +108,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       setLocalSettings((previous) => ({ ...previous, mdshipPath: resolvedMdshipPath }));
     }
 
-    if (!output.ok) {
-      throw {
-        message: output.stderr || output.stdout || 'mdship check failed',
-        output,
-      };
-    }
+    assertRuntimeCommandOk({
+      context: 'check',
+      output,
+      binaryPath: output.binaryPath || resolvedMdshipPath,
+      args: output.args,
+      fallbackMessage: 'mdship check failed',
+    });
 
     return { report: data, resolvedMdshipPath };
   };

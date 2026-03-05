@@ -1,19 +1,15 @@
 import { TFunction } from 'i18next';
-import { CommandOutput } from './bridge';
+import { CommandOutput, RuntimeStructuredError } from './bridge';
+import {
+  classifyStructuredRuntimeError,
+  normalizeDependencyName,
+  RuntimeErrorClassification,
+  RuntimeErrorKind,
+} from './error-codes';
 import { sanitizeTerminalOutput } from './sanitize';
 
 export type ErrorContext = 'scan' | 'runtime' | 'profiles' | 'pack' | 'convert';
-
-type ErrorKind =
-  | 'binaryMissing'
-  | 'dependencyMissing'
-  | 'permissionDenied'
-  | 'configInvalid'
-  | 'profileInvalid'
-  | 'fileMissing'
-  | 'flagInvalid'
-  | 'resourceMissing'
-  | 'unknown';
+type ErrorKind = RuntimeErrorKind;
 
 interface BuildErrorAdviceInput {
   t: TFunction;
@@ -23,10 +19,7 @@ interface BuildErrorAdviceInput {
   mdshipPath?: string;
 }
 
-interface ErrorClassification {
-  kind: ErrorKind;
-  dependencyName?: 'pandoc' | 'typst' | 'mmdc' | 'mermaid' | 'latex';
-}
+type ErrorClassification = RuntimeErrorClassification;
 
 export interface ErrorAdvice {
   title: string;
@@ -69,6 +62,16 @@ const isCommandOutput = (value: unknown): value is CommandOutput => {
   );
 };
 
+const isRuntimeStructuredError = (value: unknown): value is RuntimeStructuredError => {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<RuntimeStructuredError>;
+  return (
+    typeof candidate.source === 'string'
+    && typeof candidate.code === 'string'
+    && typeof candidate.message === 'string'
+  );
+};
+
 const extractEmbeddedOutput = (error: unknown): CommandOutput | undefined => {
   if (!error || typeof error !== 'object' || !('output' in error)) {
     return undefined;
@@ -77,14 +80,47 @@ const extractEmbeddedOutput = (error: unknown): CommandOutput | undefined => {
   return isCommandOutput(output) ? output : undefined;
 };
 
-const normalizeDependencyName = (raw: string): ErrorClassification['dependencyName'] => {
-  const lowered = raw.toLowerCase();
-  if (lowered.includes('pandoc')) return 'pandoc';
-  if (lowered.includes('typst')) return 'typst';
-  if (lowered.includes('mmdc')) return 'mmdc';
-  if (lowered.includes('mermaid')) return 'mermaid';
-  if (lowered.includes('latex') || lowered.includes('pdflatex')) return 'latex';
+const extractStructuredErrorFromUnknown = (value: unknown): RuntimeStructuredError | undefined => {
+  if (!value || typeof value !== 'object') return undefined;
+
+  if ('runtimeError' in value) {
+    const runtimeError = (value as { runtimeError?: unknown }).runtimeError;
+    if (isRuntimeStructuredError(runtimeError)) {
+      return runtimeError;
+    }
+  }
+
+  if ('error' in value) {
+    const embedded = (value as { error?: unknown }).error;
+    if (isRuntimeStructuredError(embedded)) {
+      return embedded;
+    }
+  }
+
+  if ('output' in value) {
+    const embeddedOutput = (value as { output?: unknown }).output;
+    if (isCommandOutput(embeddedOutput) && isRuntimeStructuredError(embeddedOutput.error)) {
+      return embeddedOutput.error;
+    }
+  }
+
   return undefined;
+};
+
+const extractEmbeddedStructuredError = (
+  error: unknown,
+  output?: CommandOutput,
+): RuntimeStructuredError | undefined => {
+  if (output && isRuntimeStructuredError(output.error)) {
+    return output.error;
+  }
+
+  const embeddedOutput = extractEmbeddedOutput(error);
+  if (embeddedOutput && isRuntimeStructuredError(embeddedOutput.error)) {
+    return embeddedOutput.error;
+  }
+
+  return extractStructuredErrorFromUnknown(error);
 };
 
 const classify = (raw: string): ErrorClassification => {
@@ -156,11 +192,19 @@ export const buildErrorAdvice = ({
   mdshipPath,
 }: BuildErrorAdviceInput): ErrorAdvice => {
   const effectiveOutput = output || extractEmbeddedOutput(error);
+  const structuredError = extractEmbeddedStructuredError(error, effectiveOutput);
   const rawError = sanitizeTerminalOutput(extractErrorMessage(error));
-  const rawOutput = sanitizeTerminalOutput(firstNonEmpty(effectiveOutput?.stderr || '', effectiveOutput?.stdout || ''));
+  const rawOutput = sanitizeTerminalOutput(
+    firstNonEmpty(effectiveOutput?.stderr || '', effectiveOutput?.stdout || ''),
+  );
   const classifySource = firstNonEmpty(`${rawOutput}\n${rawError}`.trim(), rawOutput, rawError);
   const displayRaw = firstNonEmpty(rawOutput, rawError);
-  const { kind, dependencyName } = classify(classifySource);
+  const structuredClassification = structuredError
+    ? classifyStructuredRuntimeError(structuredError)
+    : undefined;
+  const { kind, dependencyName } = structuredError
+    ? (structuredClassification || { kind: 'unknown' })
+    : classify(classifySource);
 
   const contextTitleKey = `errors.context.${context}.title`;
   const contextTitle = t(contextTitleKey);
@@ -173,7 +217,12 @@ export const buildErrorAdvice = ({
       ? t('errors.kinds.unknown.description')
       : description;
 
-  const fixes = buildFixList(t, kind, dependencyName).map((item, index) => `${index + 1}. ${item}`);
+  const structuredFixes = (structuredError?.suggestions || [])
+    .map((item) => sanitizeTerminalOutput(item))
+    .filter((item) => item.trim().length > 0);
+  const localizedFixes = buildFixList(t, kind, dependencyName);
+  const fixes = (structuredFixes.length > 0 ? structuredFixes : localizedFixes)
+    .map((item, index) => `${index + 1}. ${item}`);
   const rawSnippet = displayRaw.trim();
 
   const messageParts = [fallbackDescription];
@@ -192,6 +241,9 @@ export const buildErrorAdvice = ({
     binaryPath: effectiveOutput?.binaryPath || null,
     args: effectiveOutput?.args || null,
     exitCode: effectiveOutput?.exitCode ?? null,
+    errorSource: structuredError?.source || null,
+    errorCode: structuredError?.code || null,
+    errorKind: structuredError?.kind || null,
     error: rawError ? truncate(rawError) : null,
     output: rawOutput ? truncate(rawOutput) : null,
   });

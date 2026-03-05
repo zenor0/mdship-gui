@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +19,21 @@ pub struct MdshipCommandOutput {
     pub stderr: String,
     pub binary_path: String,
     pub args: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<MdshipStructuredError>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MdshipStructuredError {
+    pub source: String,
+    pub code: String,
+    pub kind: Option<String>,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggestions: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -79,4 +95,11 @@ pub struct PickedTextFile {
     pub path: String,
     pub file_name: String,
     pub content: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedAssetFolder {
+    pub path: String,
+    pub folder_name: String,
 }

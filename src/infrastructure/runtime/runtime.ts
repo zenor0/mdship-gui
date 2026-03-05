@@ -1,6 +1,12 @@
 import { DesktopSettings } from '../../shared/types';
 import { buildGlobalArgs } from './global-args';
-import { detectRuntimeBinaries, isDesktopRuntime, CommandOutput, runCommand } from './bridge';
+import {
+  detectRuntimeBinaries,
+  isDesktopRuntime,
+  CommandOutput,
+  RuntimeStructuredError,
+  runCommand,
+} from './bridge';
 
 export type RuntimeSettings = Pick<
   DesktopSettings,
@@ -45,6 +51,51 @@ interface RunRuntimeCommandOptions {
   mdshipPath?: string;
   autoResolveBinary?: boolean;
   includeGlobalArgs?: boolean;
+}
+
+export interface RuntimeCommandErrorOptions {
+  context: string;
+  output: CommandOutput;
+  binaryPath: string;
+  args: string[];
+  cwd?: string;
+  fallbackMessage?: string;
+}
+
+export class RuntimeCommandError extends Error {
+  readonly output: CommandOutput;
+  readonly runtimeError: RuntimeStructuredError | null;
+  readonly context: string;
+  readonly binaryPath: string;
+  readonly args: string[];
+  readonly cwd: string | null;
+  readonly runtimeCode: string | null;
+  readonly runtimeKind: string | null;
+
+  constructor({
+    context,
+    output,
+    binaryPath,
+    args,
+    cwd,
+    fallbackMessage,
+  }: RuntimeCommandErrorOptions) {
+    const preferredMessage = output.error?.message?.trim()
+      || output.stderr.trim()
+      || output.stdout.trim()
+      || fallbackMessage
+      || 'mdship command failed';
+    super(preferredMessage);
+    this.name = 'RuntimeCommandError';
+    this.output = output;
+    this.runtimeError = output.error || null;
+    this.context = context;
+    this.binaryPath = binaryPath;
+    this.args = args;
+    this.cwd = cwd || null;
+    this.runtimeCode = output.error?.code || null;
+    this.runtimeKind = output.error?.kind || null;
+  }
 }
 
 const BINARY_HINTS = [
@@ -145,6 +196,13 @@ const probeBinaryCandidate = async (candidate: string): Promise<string> => {
     mdshipPath: candidate,
     args: ['check', '--help'],
   });
+  assertRuntimeCommandOk({
+    context: 'probeBinary',
+    output,
+    binaryPath: output.binaryPath || candidate,
+    args: output.args,
+    fallbackMessage: `failed to run binary candidate: ${candidate}`,
+  });
 
   if (!looksLikeMdshipBinary(output)) {
     throw new Error(`binary candidate is not mdship: ${candidate}`);
@@ -210,6 +268,10 @@ export const runRuntimeCommand = async ({
       args: output.args,
       cwd: cwd || null,
       exitCode: output.exitCode,
+      errorSource: output.error?.source || null,
+      errorCode: output.error?.code || null,
+      errorKind: output.error?.kind || null,
+      errorMessage: output.error?.message || null,
       stdout: output.stdout ? truncateForLog(output.stdout) : null,
       stderr: output.stderr ? truncateForLog(output.stderr) : null,
     });
@@ -219,6 +281,27 @@ export const runRuntimeCommand = async ({
     output,
     resolvedMdshipPath: normalizeCandidate(output.binaryPath) || resolvedMdshipPath,
   };
+};
+
+export const assertRuntimeCommandOk = ({
+  context,
+  output,
+  binaryPath,
+  args,
+  cwd,
+  fallbackMessage,
+}: RuntimeCommandErrorOptions): void => {
+  if (output.ok) {
+    return;
+  }
+  throw new RuntimeCommandError({
+    context,
+    output,
+    binaryPath,
+    args,
+    cwd,
+    fallbackMessage,
+  });
 };
 
 export const runRuntimeJsonCommand = async <T>(

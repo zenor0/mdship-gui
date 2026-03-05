@@ -4,6 +4,7 @@ import { AssetSelectionInput, FileAsset, ProjectFile, ViewMode, ResourceItem, De
 import { UploadZone } from './UploadZone';
 import { CollapsibleText } from './CollapsibleText';
 import {
+  assertRuntimeCommandOk,
   buildConvertArgs,
   buildPackArgs,
   buildErrorAdvice,
@@ -11,6 +12,7 @@ import {
   createWorkspace,
   isDesktopRuntime,
   listWorkspaceFiles,
+  pickAssetFolder,
   pickMarkdownFile,
   readWorkspaceTextFile,
   runCheck,
@@ -75,6 +77,20 @@ const ensurePdfFileName = (value: string, fallback: string): string => {
 };
 
 const normalizePath = (value: string): string => value.replace(/\\/g, '/').trim();
+
+const dedupePaths = (paths: string[]): string[] => {
+  const seen = new Set<string>();
+  const output: string[] = [];
+  for (const value of paths) {
+    const trimmed = value.trim();
+    if (!trimmed) continue;
+    const key = normalizePath(trimmed).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    output.push(trimmed);
+  }
+  return output;
+};
 
 const baseName = (value: string): string => {
   const normalized = normalizePath(value);
@@ -233,10 +249,13 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         autoResolveBinary: true,
       });
       failedOutput = output;
-
-      if (!output.ok) {
-        throw new Error(output.stderr || output.stdout || t('studio.rawErrors.runtimeCheckFailed'));
-      }
+      assertRuntimeCommandOk({
+        context: 'check',
+        output,
+        binaryPath: output.binaryPath || resolvedMdshipPath,
+        args: output.args,
+        fallbackMessage: t('studio.rawErrors.runtimeCheckFailed'),
+      });
 
       if (resolvedMdshipPath) {
         setRuntimeMdshipPath(resolvedMdshipPath);
@@ -346,9 +365,13 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           autoResolveBinary: true,
         });
         failedOutput = output;
-        if (!output.ok) {
-          throw new Error(output.stderr || output.stdout || t('studio.rawErrors.profilesFailed'));
-        }
+        assertRuntimeCommandOk({
+          context: 'profiles',
+          output,
+          binaryPath: output.binaryPath || resolvedMdshipPath,
+          args: output.args,
+          fallbackMessage: t('studio.rawErrors.profilesFailed'),
+        });
 
         if (resolvedMdshipPath) {
           setRuntimeMdshipPath(resolvedMdshipPath);
@@ -498,16 +521,59 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   };
 
   const handleAssetSelect = (inputs: AssetSelectionInput[]) => {
-    const newAssets = inputs.map(({ file, kind, relativePath }) => ({
-      id: Math.random().toString(36).slice(2, 11),
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      kind,
-      relativePath: relativePath ? toComparablePath(relativePath) : undefined,
-      file,
-    }));
+    const newAssets = inputs
+      .map((input): FileAsset | null => {
+        if (input.file) {
+          return {
+            id: Math.random().toString(36).slice(2, 11),
+            name: input.file.name,
+            size: input.file.size,
+            type: input.file.type,
+            kind: input.kind,
+            relativePath: input.relativePath ? toComparablePath(input.relativePath) : undefined,
+            file: input.file,
+          };
+        }
+
+        if (input.kind === 'folder' && input.sourcePath) {
+          const normalizedSourcePath = input.sourcePath.trim();
+          if (!normalizedSourcePath) return null;
+          const resolvedName =
+            input.displayName?.trim() || baseName(normalizedSourcePath) || normalizedSourcePath;
+          return {
+            id: Math.random().toString(36).slice(2, 11),
+            name: resolvedName,
+            size: 0,
+            type: '',
+            kind: 'folder',
+            sourcePath: normalizedSourcePath,
+          };
+        }
+
+        return null;
+      })
+      .filter((asset): asset is FileAsset => Boolean(asset));
+
+    if (newAssets.length === 0) return;
     setAssets((previous) => [...previous, ...newAssets]);
+  };
+
+  const handlePickAssetFolderNative = async () => {
+    if (!isDesktopRuntime()) return;
+    try {
+      const pickedFolder = await pickAssetFolder();
+      if (!pickedFolder) return;
+      const inputs: AssetSelectionInput[] = [{
+        kind: 'folder',
+        sourcePath: pickedFolder.path,
+        displayName: pickedFolder.folderName,
+      }];
+      handleAssetSelect(inputs);
+      setLastError(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setLastError(message || 'Failed to pick asset folder.');
+    }
   };
 
   const handleAssetRemove = (id: string) => {
@@ -617,6 +683,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         if (!mapped) return [];
         return [{ from: resource.path, to: mapped.path }];
       });
+      const folderResourcePaths = assets
+        .filter((asset) => asset.kind === 'folder' && typeof asset.sourcePath === 'string')
+        .map((asset) => asset.sourcePath || '');
+      const resourcePaths = dedupePaths([
+        ...(workspace.assetPaths.length > 0 ? [workspace.assetsDir] : []),
+        ...folderResourcePaths,
+        packCwd,
+      ]);
 
       const args = buildPackArgs({
         settings: desktopSettings,
@@ -624,7 +698,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         outDir: nextPackOutDir,
         reportOut: reportPath,
         bibliographyPath: bibliographySourcePath,
-        resourcePaths: workspace.assetPaths.length > 0 ? [workspace.assetsDir, packCwd] : [packCwd],
+        resourcePaths,
         resourceMaps,
       });
 
@@ -666,7 +740,15 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       }
 
       if (!output.ok || report?.success === false) {
-        throw new Error(output.stderr || output.stdout || t('studio.rawErrors.packFailed'));
+        assertRuntimeCommandOk({
+          context: 'pack',
+          output,
+          binaryPath: output.binaryPath || resolvedMdshipPath,
+          args: output.args,
+          cwd: packCwd,
+          fallbackMessage: t('studio.rawErrors.packFailed'),
+        });
+        throw new Error(t('studio.rawErrors.packFailed'));
       }
 
       setViewMode('preview');
@@ -732,9 +814,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         setRuntimeMdshipPath(resolvedMdshipPath);
       }
 
-      if (!output.ok) {
-        throw new Error(output.stderr || output.stdout || t('studio.rawErrors.convertFailed'));
-      }
+      assertRuntimeCommandOk({
+        context: 'convert',
+        output,
+        binaryPath: output.binaryPath || resolvedMdshipPath,
+        args: output.args,
+        cwd: workspaceDir,
+        fallbackMessage: t('studio.rawErrors.convertFailed'),
+      });
 
       await refreshWorkspaceFiles(
         workspaceDir,
@@ -909,6 +996,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                       handleSelectResource={handleSelectResource}
                       assets={assets}
                       handleAssetSelect={handleAssetSelect}
+                      onFolderSelectNative={isDesktopRuntime() ? handlePickAssetFolderNative : undefined}
                       handleAssetRemove={handleAssetRemove}
                       setAssets={setAssets}
                       triggerReplace={triggerReplace}

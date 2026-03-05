@@ -1,6 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { sanitizeTerminalOutput } from './sanitize';
 
+export interface RuntimeStructuredError {
+  source: string;
+  code: string;
+  kind?: string | null;
+  message: string;
+  suggestions?: string[];
+  details?: unknown;
+}
+
 export interface CommandRequest {
   mdshipPath?: string;
   args: string[];
@@ -14,6 +23,7 @@ export interface CommandOutput {
   stderr: string;
   binaryPath: string;
   args: string[];
+  error?: RuntimeStructuredError | null;
 }
 
 export interface WorkspaceAssetInput {
@@ -63,6 +73,11 @@ export interface PickedTextFile {
   content: string;
 }
 
+export interface PickedAssetFolder {
+  path: string;
+  folderName: string;
+}
+
 const DESKTOP_ONLY_ERROR = 'is only available in Tauri runtime.';
 
 const isDesktopRuntimeInternal = (): boolean => {
@@ -109,6 +124,9 @@ export const readWorkspaceFileBase64 = async (path: string): Promise<string> =>
 export const pickMarkdownFile = async (): Promise<PickedTextFile | null> =>
   invokeDesktop<PickedTextFile | null>('pick_markdown_file', undefined, 'pickMarkdownFile');
 
+export const pickAssetFolder = async (): Promise<PickedAssetFolder | null> =>
+  invokeDesktop<PickedAssetFolder | null>('pick_asset_folder', undefined, 'pickAssetFolder');
+
 export const runCommand = async (request: CommandRequest): Promise<CommandOutput> => {
   const output = await invokeDesktop<CommandOutput>(
     'run_mdship_command',
@@ -126,6 +144,15 @@ export const runCommand = async (request: CommandRequest): Promise<CommandOutput
     ...output,
     stdout: sanitizeTerminalOutput(output.stdout),
     stderr: sanitizeTerminalOutput(output.stderr),
+    error: output.error
+      ? {
+          ...output.error,
+          message: sanitizeTerminalOutput(output.error.message),
+          suggestions: Array.isArray(output.error.suggestions)
+            ? output.error.suggestions.map((item) => sanitizeTerminalOutput(item))
+            : [],
+        }
+      : null,
   };
 };
 

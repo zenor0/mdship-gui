@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;
   onMainFileSelectNative?: () => Promise<void> | void;
+  onFolderSelectNative?: () => Promise<void> | void;
   onAssetsSelect: (inputs: AssetSelectionInput[]) => void;
   onAssetRemove: (id: string) => void;
   mainFile: File | null;
@@ -20,6 +21,7 @@ interface UploadZoneProps {
 export const UploadZone: React.FC<UploadZoneProps> = ({ 
   onMainFileSelect, 
   onMainFileSelectNative,
+  onFolderSelectNative,
   onAssetsSelect,
   onAssetRemove,
   mainFile,
@@ -75,7 +77,12 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   };
 
   const openFolderPicker = () => {
-    if (!folderInputRef.current || disabled) return;
+    if (disabled) return;
+    if (onFolderSelectNative) {
+      void Promise.resolve(onFolderSelectNative());
+      return;
+    }
+    if (!folderInputRef.current) return;
     folderInputRef.current.value = '';
     folderInputRef.current.setAttribute('webkitdirectory', '');
     folderInputRef.current.setAttribute('directory', '');
@@ -99,6 +106,9 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   const hasFolderAssets = assets.some((asset) => asset.kind === 'folder');
 
   const renderAssetMeta = (asset: FileAsset): string => {
+    if (asset.kind === 'folder' && asset.sourcePath && !asset.file) {
+      return asset.sourcePath;
+    }
     const sizeLabel = `${(asset.size / 1024).toFixed(1)} KB`;
     if (asset.relativePath && asset.relativePath !== asset.name) {
       return `${asset.relativePath} · ${sizeLabel}`;

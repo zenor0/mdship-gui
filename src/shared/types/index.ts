@@ -16,13 +16,16 @@ export interface FileAsset {
   type: string;
   kind: 'file' | 'folder';
   relativePath?: string;
+  sourcePath?: string;
   file?: File;
 }
 
 export interface AssetSelectionInput {
-  file: File;
   kind: 'file' | 'folder';
+  file?: File;
   relativePath?: string;
+  sourcePath?: string;
+  displayName?: string;
 }
 
 export interface MissingAssetError {

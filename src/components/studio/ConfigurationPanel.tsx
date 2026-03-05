@@ -17,6 +17,7 @@ interface ConfigurationPanelProps {
   handleSelectResource: (resource: ResourceItem) => void;
   assets: FileAsset[];
   handleAssetSelect: (inputs: AssetSelectionInput[]) => void;
+  onFolderSelectNative?: () => Promise<void> | void;
   handleAssetRemove: (id: string) => void;
   setAssets: (assets: FileAsset[]) => void;
   triggerReplace: (path: string) => void;
@@ -35,6 +36,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
   handleSelectResource,
   assets,
   handleAssetSelect,
+  onFolderSelectNative,
   handleAssetRemove,
   setAssets,
   triggerReplace,
@@ -241,6 +243,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
               onMainFileSelect={() => {}}
               assets={assets}
               onAssetsSelect={handleAssetSelect}
+              onFolderSelectNative={onFolderSelectNative}
               onAssetRemove={handleAssetRemove}
               hideAssets={false}
               hideMain={true}
