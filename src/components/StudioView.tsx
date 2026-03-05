@@ -33,14 +33,32 @@ interface StudioViewProps {
   desktopSettings: DesktopSettings;
 }
 
+interface MdshipPreflightResource {
+  original?: string;
+  status?: string;
+}
+
 interface MdshipPreflightReport {
   success?: boolean;
   pack?: {
     document?: string;
+    resources?: MdshipPreflightResource[];
   };
-  missingResources?: Array<{
-    original?: string;
-  }>;
+  missingResources?: MdshipPreflightResource[];
+}
+
+interface PreparedPackRunContext {
+  workspaceDir: string;
+  reportPath: string;
+  packOutDir: string;
+  packCwd: string;
+  args: string[];
+}
+
+interface MarkdownResourceHint {
+  path: string;
+  lineIndex: number;
+  matchText: string;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -102,16 +120,43 @@ const baseName = (value: string): string => {
 const toComparablePath = (value: string): string =>
   normalizePath(value).replace(/^\.?\//, '').replace(/^\/+/, '');
 
-const isResourceMatchedByAsset = (resourcePath: string, asset: FileAsset): boolean => {
-  const resourceComparable = toComparablePath(resourcePath);
-  const resourceFileName = baseName(resourceComparable);
-  const comparableCandidates = [asset.relativePath, asset.name]
-    .map((value) => toComparablePath(value || ''))
-    .filter(Boolean);
+const buildMarkdownResourceHints = (content: string): {
+  byComparable: Map<string, MarkdownResourceHint>;
+  byBaseName: Map<string, MarkdownResourceHint>;
+} => {
+  const mdImageRegex = /!\[.*?\]\((.*?)\)/g;
+  const htmlImageRegex = /<img.*?src=["'](.*?)["']/g;
+  const byComparable = new Map<string, MarkdownResourceHint>();
+  const byBaseName = new Map<string, MarkdownResourceHint>();
 
-  return comparableCandidates.some(
-    (candidate) => candidate === resourceComparable || baseName(candidate) === resourceFileName,
-  );
+  const registerHint = (rawPath: string, lineIndex: number, matchText: string) => {
+    const path = normalizePath(rawPath);
+    if (!path) return;
+    const comparableKey = toComparablePath(path).toLowerCase();
+    if (comparableKey && !byComparable.has(comparableKey)) {
+      byComparable.set(comparableKey, { path, lineIndex, matchText });
+    }
+    const fileName = baseName(path).toLowerCase();
+    if (fileName && !byBaseName.has(fileName)) {
+      byBaseName.set(fileName, { path, lineIndex, matchText });
+    }
+  };
+
+  content.split('\n').forEach((line, index) => {
+    let match: RegExpExecArray | null = null;
+
+    mdImageRegex.lastIndex = 0;
+    while ((match = mdImageRegex.exec(line)) !== null) {
+      registerHint(match[1], index, match[0]);
+    }
+
+    htmlImageRegex.lastIndex = 0;
+    while ((match = htmlImageRegex.exec(line)) !== null) {
+      registerHint(match[1], index, match[0]);
+    }
+  });
+
+  return { byComparable, byBaseName };
 };
 
 const fileToBase64 = async (file: File): Promise<string> => {
@@ -193,6 +238,9 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const bibInputRef = useRef<HTMLInputElement>(null);
   const mdPreviewRef = useRef<HTMLDivElement>(null);
+  const preflightRunIdRef = useRef(0);
+  const resourcesRef = useRef<ResourceItem[]>([]);
+  const mdContentRef = useRef('');
   const [replacingPath, setReplacingPath] = useState<string | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
@@ -201,6 +249,8 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const handleMainFileChange = useCallback((file: File | null) => {
     setMainFile(file);
     setMainFileSourcePath(getNativeFilePath(file));
+    setResources([]);
+    setSelectedResourcePath(null);
   }, []);
 
   const handlePickMainFileNative = useCallback(async () => {
@@ -209,14 +259,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       const picked = await pickMarkdownFile();
       if (!picked) return;
       const nextFile = new File([picked.content], picked.fileName, { type: 'text/markdown' });
-      setMainFile(nextFile);
+      handleMainFileChange(nextFile);
       setMainFileSourcePath(picked.path);
       setLastError(null);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setLastError(message || 'Failed to pick markdown file.');
     }
-  }, []);
+  }, [handleMainFileChange]);
 
   useEffect(() => {
     if (!desktopSettings.enableDebugPanel) {
@@ -321,6 +371,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     if (!mainFile) {
       setMainFileSourcePath(null);
       setMdContent('');
+      mdContentRef.current = '';
       setResources([]);
       setProjectName(t('studio.untitledProject'));
       setOutputFileName(t('studio.defaultOutputFileName'));
@@ -334,8 +385,8 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     const reader = new FileReader();
     reader.onload = (event) => {
       const content = event.target?.result as string;
+      mdContentRef.current = content;
       setMdContent(content);
-      parseResources(content);
     };
     reader.readAsText(mainFile);
   }, [mainFile, t]);
@@ -408,63 +459,12 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   }, [desktopSettings, ensureRuntimeReady, runtimeMdshipPath, t]);
 
   useEffect(() => {
-    setResources((previous) =>
-      previous
-        .map((resource) => {
-          if (resource.replacementAssetId || resource.ignored) {
-            return { ...resource, isMissing: false };
-          }
-          const isFound = assets.some((asset) => isResourceMatchedByAsset(resource.path, asset));
-          return { ...resource, isMissing: !isFound };
-        })
-        .sort((left, right) => Number(right.isMissing) - Number(left.isMissing)),
-    );
-  }, [assets, mdContent]);
+    resourcesRef.current = resources;
+  }, [resources]);
 
-  const parseResources = (content: string) => {
-    const mdImageRegex = /!\[.*?\]\((.*?)\)/g;
-    const htmlImageRegex = /<img.*?src=["'](.*?)["']/g;
-
-    const lines = content.split('\n');
-    const foundResources: ResourceItem[] = [];
-    const seenPaths = new Set<string>();
-
-    lines.forEach((line, index) => {
-      let match: RegExpExecArray | null = null;
-
-      mdImageRegex.lastIndex = 0;
-      while ((match = mdImageRegex.exec(line)) !== null) {
-        const path = match[1];
-        if (!seenPaths.has(path) && !path.startsWith('http')) {
-          seenPaths.add(path);
-          foundResources.push({
-            path,
-            isMissing: true,
-            ignored: false,
-            lineIndex: index,
-            matchText: match[0],
-          });
-        }
-      }
-
-      htmlImageRegex.lastIndex = 0;
-      while ((match = htmlImageRegex.exec(line)) !== null) {
-        const path = match[1];
-        if (!seenPaths.has(path) && !path.startsWith('http')) {
-          seenPaths.add(path);
-          foundResources.push({
-            path,
-            isMissing: true,
-            ignored: false,
-            lineIndex: index,
-            matchText: match[0],
-          });
-        }
-      }
-    });
-
-    setResources(foundResources);
-  };
+  useEffect(() => {
+    mdContentRef.current = mdContent;
+  }, [mdContent]);
 
   const refreshWorkspaceFiles = async (
     rootPath: string,
@@ -490,35 +490,246 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     setSelectedResultFile(fallback);
   };
 
-  const syncResourcesFromPreflight = (report: MdshipPreflightReport | null) => {
+  const syncResourcesFromPreflight = useCallback((report: MdshipPreflightReport | null) => {
     if (!report) return;
-    const missingSet = new Set<string>();
-    for (const resource of report.missingResources || []) {
-      const original = resource.original || '';
-      if (!original) continue;
-      missingSet.add(normalizePath(original));
-      missingSet.add(baseName(original));
+
+    const preflightResources = new Map<string, { path: string; isMissing: boolean }>();
+    const hints = buildMarkdownResourceHints(mdContentRef.current);
+
+    const registerPreflightResource = (value?: string, isMissing = false) => {
+      const path = normalizePath(value || '');
+      if (!path) return;
+      const key = toComparablePath(path).toLowerCase();
+      if (!key) return;
+
+      const existing = preflightResources.get(key);
+      if (!existing) {
+        preflightResources.set(key, { path, isMissing });
+        return;
+      }
+
+      if (isMissing) {
+        existing.isMissing = true;
+      }
+    };
+
+    for (const resource of report.pack?.resources || []) {
+      registerPreflightResource(resource.original, (resource.status || '').toLowerCase() === 'missing');
     }
 
-    if (missingSet.size === 0) {
-      setResources((previous) => previous.map((resource) => ({ ...resource, isMissing: false })));
+    for (const resource of report.missingResources || []) {
+      registerPreflightResource(resource.original, true);
+    }
+
+    setResources((previous) => {
+      const previousByKey = new Map<string, ResourceItem>();
+      for (const resource of previous) {
+        const key = toComparablePath(resource.path).toLowerCase();
+        if (!key || previousByKey.has(key)) continue;
+        previousByKey.set(key, resource);
+      }
+
+      const nextResources: ResourceItem[] = [];
+      for (const [key, entry] of preflightResources.entries()) {
+        const existing = previousByKey.get(key);
+        const fileName = baseName(entry.path).toLowerCase();
+        const hint = hints.byComparable.get(key) || (fileName ? hints.byBaseName.get(fileName) : undefined);
+        const ignored = existing?.ignored ?? false;
+        const replacementAssetId = existing?.replacementAssetId;
+        nextResources.push({
+          path: entry.path,
+          isMissing: ignored || Boolean(replacementAssetId) ? false : entry.isMissing,
+          ignored,
+          lineIndex: hint?.lineIndex ?? existing?.lineIndex ?? -1,
+          matchText: hint?.matchText ?? existing?.matchText ?? entry.path,
+          replacementAssetId,
+        });
+      }
+
+      return nextResources.sort(
+        (left, right) => Number(right.isMissing) - Number(left.isMissing) || left.path.localeCompare(right.path),
+      );
+    });
+
+    setSelectedResourcePath((current) => {
+      if (!current) return current;
+      const key = toComparablePath(current).toLowerCase();
+      return preflightResources.get(key)?.path || null;
+    });
+  }, []);
+
+  const readPreflightReport = useCallback(async (reportPath: string): Promise<MdshipPreflightReport | null> => {
+    try {
+      const rawReport = await readWorkspaceTextFile(reportPath);
+      return JSON.parse(rawReport) as MdshipPreflightReport;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const preparePackRunContext = useCallback(async (
+    packOutDirName: string,
+  ): Promise<PreparedPackRunContext> => {
+    if (!mainFile) {
+      throw new Error('main markdown file is required before pack.');
+    }
+
+    const markdownContent = await mainFile.text();
+    const bibliographyContent = bibFile ? await bibFile.text() : undefined;
+    const workspaceAssets = await Promise.all(
+      assets
+        .filter((asset): asset is FileAsset & { file: File } => Boolean(asset.file))
+        .map(async (asset) => ({
+          id: asset.id,
+          fileName: baseName(asset.relativePath || asset.name) || asset.name,
+          relativePath: asset.relativePath,
+          base64: await fileToBase64(asset.file),
+        })),
+    );
+
+    const workspace = await createWorkspace({
+      projectName,
+      markdownFileName: mainFile.name,
+      markdownContent,
+      bibliographyFileName: bibFile?.name,
+      bibliographyContent,
+      assets: workspaceAssets,
+    });
+
+    const nextAssetMap = new Map(workspace.assetPaths.map((item) => [item.id, item]));
+    const resourceSnapshot = resourcesRef.current;
+
+    const reportPath = `${workspace.workspaceDir}/pack-preflight-report.json`;
+    const packOutDir = `${workspace.workspaceDir}/${packOutDirName}`;
+    const markdownSourcePath = mainFileSourcePath || getNativeFilePath(mainFile) || workspace.inputMarkdownPath;
+    const packCwd = getParentDirectory(markdownSourcePath) || workspace.workspaceDir;
+    const bibliographySourcePath = getNativeFilePath(bibFile) || workspace.bibliographyPath;
+    const resourceMaps = resourceSnapshot.flatMap((resource) => {
+      if (!resource.replacementAssetId || resource.ignored) return [];
+      const mapped = nextAssetMap.get(resource.replacementAssetId);
+      if (!mapped) return [];
+      return [{ from: resource.path, to: mapped.path }];
+    });
+    const folderResourcePaths = assets
+      .filter((asset) => asset.kind === 'folder' && typeof asset.sourcePath === 'string')
+      .map((asset) => asset.sourcePath || '');
+    const resourcePaths = dedupePaths([
+      ...(workspace.assetPaths.length > 0 ? [workspace.assetsDir] : []),
+      ...folderResourcePaths,
+      packCwd,
+    ]);
+
+    const args = buildPackArgs({
+      settings: desktopSettings,
+      inputMarkdownPath: markdownSourcePath,
+      outDir: packOutDir,
+      reportOut: reportPath,
+      bibliographyPath: bibliographySourcePath,
+      resourcePaths,
+      resourceMaps,
+    });
+
+    return {
+      workspaceDir: workspace.workspaceDir,
+      reportPath,
+      packOutDir,
+      packCwd,
+      args,
+    };
+  }, [
+    assets,
+    bibFile,
+    desktopSettings,
+    mainFile,
+    mainFileSourcePath,
+    projectName,
+  ]);
+
+  const preflightAssetsSignature = assets
+    .map((asset) =>
+      asset.kind === 'folder'
+        ? `folder:${normalizePath(asset.sourcePath || '').toLowerCase()}`
+        : `file:${asset.id}:${toComparablePath(asset.relativePath || asset.name).toLowerCase()}:${asset.size}`,
+    )
+    .sort()
+    .join('|');
+
+  const preflightResourceSignature = resources
+    .filter((resource) => resource.ignored || Boolean(resource.replacementAssetId))
+    .map((resource) =>
+      `${toComparablePath(resource.path).toLowerCase()}:${resource.replacementAssetId || ''}:${resource.ignored ? '1' : '0'}`,
+    )
+    .sort()
+    .join('|');
+
+  useEffect(() => {
+    if (!isDesktopRuntime() || !runtimeReady || !mainFile || isPacking || isConverting || viewMode !== 'edit') {
+      preflightRunIdRef.current += 1;
       return;
     }
 
-    setResources((previous) =>
-      previous.map((resource) => {
-        if (resource.ignored || resource.replacementAssetId) {
-          return { ...resource, isMissing: false };
+    const runId = preflightRunIdRef.current + 1;
+    preflightRunIdRef.current = runId;
+    let cancelled = false;
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const prepared = await preparePackRunContext('preflight-packed');
+          if (cancelled || runId !== preflightRunIdRef.current) return;
+
+          const { output, resolvedMdshipPath } = await runRuntimeCommand({
+            settings: desktopSettings,
+            mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+            cwd: prepared.packCwd,
+            args: prepared.args,
+            autoResolveBinary: true,
+          });
+          if (cancelled || runId !== preflightRunIdRef.current) return;
+
+          if (resolvedMdshipPath) {
+            setRuntimeMdshipPath(resolvedMdshipPath);
+          }
+
+          const report = await readPreflightReport(prepared.reportPath);
+          if (cancelled || runId !== preflightRunIdRef.current) return;
+
+          syncResourcesFromPreflight(report);
+
+          if (!output.ok && !report) {
+            console.log('[mdship] preflight check failed without report', {
+              exitCode: output.exitCode,
+              args: output.args,
+              cwd: prepared.packCwd,
+            });
+          }
+        } catch (error) {
+          if (cancelled || runId !== preflightRunIdRef.current) return;
+          console.log('[mdship] preflight check failed during pack preparation', {
+            error: error instanceof Error ? error.message : String(error),
+          });
         }
-        const key = normalizePath(resource.path);
-        const fileName = baseName(resource.path);
-        return {
-          ...resource,
-          isMissing: missingSet.has(key) || missingSet.has(fileName),
-        };
-      }),
-    );
-  };
+      })();
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    desktopSettings,
+    isConverting,
+    isPacking,
+    mainFile,
+    preflightAssetsSignature,
+    preflightResourceSignature,
+    preparePackRunContext,
+    readPreflightReport,
+    runtimeMdshipPath,
+    runtimeReady,
+    syncResourcesFromPreflight,
+    viewMode,
+  ]);
 
   const handleAssetSelect = (inputs: AssetSelectionInput[]) => {
     const newAssets = inputs
@@ -592,7 +803,11 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const handleIgnoreResource = (resourcePath: string, ignored: boolean) => {
     setResources((previous) =>
-      previous.map((resource) => (resource.path === resourcePath ? { ...resource, ignored } : resource)),
+      previous.map((resource) => (
+        resource.path === resourcePath
+          ? { ...resource, ignored, isMissing: ignored ? false : resource.isMissing }
+          : resource
+      )),
     );
   };
 
@@ -623,6 +838,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const handleSelectResource = (resource: ResourceItem) => {
     setSelectedResourcePath(resource.path);
+    if (resource.lineIndex < 0) return;
     if (mdPreviewRef.current) {
       const lineElements = mdPreviewRef.current.querySelectorAll('.md-line');
       const targetLine = lineElements[resource.lineIndex] as HTMLElement;
@@ -638,6 +854,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       return;
     }
 
+    preflightRunIdRef.current += 1;
     setLastError(null);
     setIsPacking(true);
     setStatusMessage(t('studio.status.preparingWorkspace'));
@@ -648,66 +865,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         await delay(600);
       }
 
-      const markdownContent = await mainFile.text();
-      const bibliographyContent = bibFile ? await bibFile.text() : undefined;
-      const workspaceAssets = await Promise.all(
-        assets
-          .filter((asset): asset is FileAsset & { file: File } => Boolean(asset.file))
-          .map(async (asset) => ({
-            id: asset.id,
-            fileName: baseName(asset.relativePath || asset.name) || asset.name,
-            relativePath: asset.relativePath,
-            base64: await fileToBase64(asset.file),
-          })),
-      );
-
-      const workspace = await createWorkspace({
-        projectName,
-        markdownFileName: mainFile.name,
-        markdownContent,
-        bibliographyFileName: bibFile?.name,
-        bibliographyContent,
-        assets: workspaceAssets,
-      });
-
-      const nextAssetMap = new Map(workspace.assetPaths.map((item) => [item.id, item]));
-
-      const reportPath = `${workspace.workspaceDir}/pack-preflight-report.json`;
-      const nextPackOutDir = `${workspace.workspaceDir}/packed`;
-      const markdownSourcePath = mainFileSourcePath || getNativeFilePath(mainFile) || workspace.inputMarkdownPath;
-      const packCwd = getParentDirectory(markdownSourcePath) || workspace.workspaceDir;
-      const bibliographySourcePath = getNativeFilePath(bibFile) || workspace.bibliographyPath;
-      const resourceMaps = resources.flatMap((resource) => {
-        if (!resource.replacementAssetId || resource.ignored) return [];
-        const mapped = nextAssetMap.get(resource.replacementAssetId);
-        if (!mapped) return [];
-        return [{ from: resource.path, to: mapped.path }];
-      });
-      const folderResourcePaths = assets
-        .filter((asset) => asset.kind === 'folder' && typeof asset.sourcePath === 'string')
-        .map((asset) => asset.sourcePath || '');
-      const resourcePaths = dedupePaths([
-        ...(workspace.assetPaths.length > 0 ? [workspace.assetsDir] : []),
-        ...folderResourcePaths,
-        packCwd,
-      ]);
-
-      const args = buildPackArgs({
-        settings: desktopSettings,
-        inputMarkdownPath: markdownSourcePath,
-        outDir: nextPackOutDir,
-        reportOut: reportPath,
-        bibliographyPath: bibliographySourcePath,
-        resourcePaths,
-        resourceMaps,
-      });
+      const prepared = await preparePackRunContext('packed');
 
       setStatusMessage(t('studio.status.runningPack'));
       const { output, resolvedMdshipPath } = await runRuntimeCommand({
         settings: desktopSettings,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
-        cwd: packCwd,
-        args,
+        cwd: prepared.packCwd,
+        args: prepared.args,
         autoResolveBinary: true,
       });
       failedOutput = output;
@@ -715,20 +880,14 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         setRuntimeMdshipPath(resolvedMdshipPath);
       }
 
-      let report: MdshipPreflightReport | null = null;
-      try {
-        const rawReport = await readWorkspaceTextFile(reportPath);
-        report = JSON.parse(rawReport) as MdshipPreflightReport;
-      } catch {
-        report = null;
-      }
+      const report = await readPreflightReport(prepared.reportPath);
       syncResourcesFromPreflight(report);
 
-      setWorkspaceDir(workspace.workspaceDir);
-      setPackOutDir(nextPackOutDir);
-      setPackedDocumentPath(`${nextPackOutDir}/${report?.pack?.document || 'document.md'}`);
+      setWorkspaceDir(prepared.workspaceDir);
+      setPackOutDir(prepared.packOutDir);
+      setPackedDocumentPath(`${prepared.packOutDir}/${report?.pack?.document || 'document.md'}`);
 
-      await refreshWorkspaceFiles(workspace.workspaceDir);
+      await refreshWorkspaceFiles(prepared.workspaceDir);
 
       if (report?.success === false) {
         const missing = (report.missingResources || [])
@@ -745,7 +904,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
           output,
           binaryPath: output.binaryPath || resolvedMdshipPath,
           args: output.args,
-          cwd: packCwd,
+          cwd: prepared.packCwd,
           fallbackMessage: t('studio.rawErrors.packFailed'),
         });
         throw new Error(t('studio.rawErrors.packFailed'));
@@ -853,6 +1012,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   };
 
   const handleReset = () => {
+    preflightRunIdRef.current += 1;
     setViewMode('edit');
     handleMainFileChange(null);
     setBibFile(null);

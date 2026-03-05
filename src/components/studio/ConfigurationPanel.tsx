@@ -157,7 +157,9 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                           {res.path}
                         </p>
                         <div className="flex items-center gap-2 mt-1.5 min-h-6">
-                          <span className="text-[10px] text-zinc-400">{t('configuration.line', { count: res.lineIndex + 1 })}</span>
+                          <span className="text-[10px] text-zinc-400">
+                            {t('configuration.line', { count: res.lineIndex >= 0 ? res.lineIndex + 1 : '-' })}
+                          </span>
                           
                           {/* Status Indicators */}
                           {res.isMissing && !res.ignored && (
