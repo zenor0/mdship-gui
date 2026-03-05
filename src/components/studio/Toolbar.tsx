@@ -1,9 +1,17 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { Box, RotateCcw, ArrowRight, ArrowLeft, ChevronDown, Folder } from 'lucide-react';
 import { Button } from '../Button';
 import { ViewMode, ResourceItem } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
+import { Label } from '../ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Input } from '../ui/input';
 
 interface ToolbarProps {
   projectName: string;
@@ -58,13 +66,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         </div>
         <div>
           {isEditingName ? (
-            <input
+            <Input
               type="text"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               onBlur={() => setIsEditingName(false)}
               onKeyDown={(e) => e.key === 'Enter' && setIsEditingName(false)}
-              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 bg-transparent border-b border-zinc-300 dark:border-zinc-700 focus:border-zinc-900 dark:focus:border-zinc-100 outline-none px-0 py-0.5 w-40"
+              className="h-7 w-40 border-0 border-b rounded-none px-0 py-0.5 text-sm font-semibold bg-transparent focus-visible:ring-0 focus-visible:border-zinc-900 dark:focus-visible:border-zinc-100"
               autoFocus
             />
           ) : (
@@ -125,106 +133,83 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             </Button>
 
             <div className="relative">
-              <Button
-                size="sm"
-                onClick={() => setIsConvertMenuOpen(!isConvertMenuOpen)}
-                disabled={isConverting}
-                className={`h-8 text-xs px-3 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm flex items-center gap-2 ${
-                  isConvertMenuOpen ? 'ring-2 ring-indigo-500/20' : ''
-                }`}
-              >
-                {isConverting ? t('toolbar.converting') : t('toolbar.convert')}
-                <ChevronDown className={`w-3 h-3 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
-              </Button>
+              <DropdownMenu open={isConvertMenuOpen} onOpenChange={setIsConvertMenuOpen}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    disabled={isConverting}
+                    className={`h-8 text-xs px-3 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm flex items-center gap-2 ${
+                      isConvertMenuOpen ? 'ring-2 ring-indigo-500/20' : ''
+                    }`}
+                  >
+                    {isConverting ? t('toolbar.converting') : t('toolbar.convert')}
+                    <ChevronDown className={`w-3 h-3 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-72 p-4">
+                  <DropdownMenuLabel className="px-0 pb-2">{t('toolbar.convert')}</DropdownMenuLabel>
 
-              <AnimatePresence>
-                {isConvertMenuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setIsConvertMenuOpen(false)} />
-                    <motion.div
-                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                      transition={{ duration: 0.1 }}
-                      className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-800 p-4 z-50 flex flex-col gap-4"
-                    >
-                      <div className="space-y-3">
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            {t('toolbar.engine')}
-                          </label>
-                          <select
-                            disabled
-                            className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none disabled:opacity-80"
-                          >
-                            <option>{t('toolbar.typstPipeline')}</option>
-                          </select>
-                        </div>
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <Label className="text-[10px]">{t('toolbar.engine')}</Label>
+                      <Input disabled value={t('toolbar.typstPipeline')} className="h-8 text-xs" />
+                    </div>
 
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            {t('toolbar.format')}
-                          </label>
-                          <select
-                            disabled
-                            className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none disabled:opacity-80"
-                          >
-                            <option>{t('toolbar.pdfViaTypst')}</option>
-                          </select>
-                        </div>
+                    <div className="space-y-1">
+                      <Label className="text-[10px]">{t('toolbar.format')}</Label>
+                      <Input disabled value={t('toolbar.pdfViaTypst')} className="h-8 text-xs" />
+                    </div>
 
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            {t('toolbar.profile')}
-                          </label>
-                          <select
-                            value={selectedProfile}
-                            onChange={(event) => onProfileChange(event.target.value)}
-                            className="w-full h-8 text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2 outline-none focus:border-indigo-500 transition-colors"
-                          >
-                            {profiles.length === 0 ? (
-                              <option value="typst/default">{t('toolbar.defaultProfile')}</option>
-                            ) : (
-                              profiles.map((profile) => (
-                                <option key={profile} value={profile}>
-                                  {profile}
-                                </option>
-                              ))
-                            )}
-                          </select>
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
-                            {t('toolbar.outputFile')}
-                          </label>
-                          <div className="flex items-center gap-2 h-8 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded px-2">
-                            <Folder className="w-3 h-3 text-zinc-400" />
-                            <input
-                              type="text"
-                              value={outputFileName}
-                              onChange={(event) => onOutputFileNameChange(event.target.value)}
-                              className="flex-1 bg-transparent text-xs outline-none text-zinc-700 dark:text-zinc-300"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          handleConvert();
-                          setIsConvertMenuOpen(false);
-                        }}
-                        isLoading={isConverting}
-                        className="w-full h-8 text-xs bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm"
+                    <div className="space-y-1">
+                      <Label className="text-[10px]">{t('toolbar.profile')}</Label>
+                      <Select
+                        value={selectedProfile || 'typst/default'}
+                        onValueChange={onProfileChange}
                       >
-                        {t('toolbar.startExport')}
-                      </Button>
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue placeholder={t('toolbar.defaultProfile')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {profiles.length === 0 ? (
+                            <SelectItem value="typst/default">{t('toolbar.defaultProfile')}</SelectItem>
+                          ) : (
+                            profiles.map((profile) => (
+                              <SelectItem key={profile} value={profile}>
+                                {profile}
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-[10px]">{t('toolbar.outputFile')}</Label>
+                      <div className="relative">
+                        <Folder className="w-3 h-3 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Input
+                          type="text"
+                          value={outputFileName}
+                          onChange={(event) => onOutputFileNameChange(event.target.value)}
+                          className="h-8 text-xs pl-8"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      handleConvert();
+                      setIsConvertMenuOpen(false);
+                    }}
+                    isLoading={isConverting}
+                    className="w-full h-8 text-xs bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm mt-4"
+                  >
+                    {t('toolbar.startExport')}
+                  </Button>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         )}

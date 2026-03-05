@@ -4,8 +4,16 @@ import { FileExplorer } from './FileExplorer';
 import { Previewer } from './Previewer';
 import { ResizablePanel } from './ResizablePanel';
 import { Button } from './Button';
-import { Download, ChevronDown, Archive, FileType, RotateCcw, PackageCheck } from 'lucide-react';
+import { ChevronDown, Archive, FileType, RotateCcw, PackageCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 
 interface ResultViewProps {
   files: ProjectFile[];
@@ -18,7 +26,6 @@ export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isL
   const [selectedFile, setSelectedFile] = useState<ProjectFile | null>(
     files[0]?.children?.find(f => f.extension === 'pdf') || null
   );
-  const [isConvertOpen, setIsConvertOpen] = useState(false);
 
   // If loading, render skeleton
   if (isLoading) {
@@ -67,34 +74,28 @@ export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isL
 
         <div className="flex items-center gap-2">
            {/* Convert Dropdown */}
-           <div className="relative">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                className="gap-2"
-                onClick={() => setIsConvertOpen(!isConvertOpen)}
-              >
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-2">
                 <FileType className="w-4 h-4" />
                 {t('resultView.convert')}
                 <ChevronDown className="w-3 h-3 text-zinc-400" />
               </Button>
-              
-              {isConvertOpen && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setIsConvertOpen(false)}></div>
-                  <div className="absolute top-full right-0 mt-2 w-48 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md shadow-xl z-20 py-1">
-                     <div className="px-3 py-2 text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">{t('resultView.exportAs')}</div>
-                     <button className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700">{t('resultView.htmlBundle')}</button>
-                     <button className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700">{t('resultView.epubEbook')}</button>
-                     <button className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700">{t('resultView.docxDocument')}</button>
-                     <div className="h-px bg-zinc-100 dark:bg-zinc-700 my-1"></div>
-                     <button className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex justify-between">
-                        {t('resultView.latexSource')} <span className="text-xs bg-zinc-100 dark:bg-zinc-900 px-1 rounded border border-zinc-200 dark:border-zinc-600">{t('resultView.raw')}</span>
-                     </button>
-                  </div>
-                </>
-              )}
-           </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuLabel>{t('resultView.exportAs')}</DropdownMenuLabel>
+              <DropdownMenuItem>{t('resultView.htmlBundle')}</DropdownMenuItem>
+              <DropdownMenuItem>{t('resultView.epubEbook')}</DropdownMenuItem>
+              <DropdownMenuItem>{t('resultView.docxDocument')}</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="justify-between">
+                {t('resultView.latexSource')}
+                <span className="text-[10px] bg-zinc-100 dark:bg-zinc-900 px-1 rounded border border-zinc-200 dark:border-zinc-600">
+                  {t('resultView.raw')}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
            <Button variant="primary" size="sm" className="gap-2">
               <Archive className="w-4 h-4" />

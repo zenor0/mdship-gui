@@ -1,8 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Folder, FileText, Image, FileJson, File, ChevronRight, ChevronDown, Download, Eye, ExternalLink } from 'lucide-react';
 import { ProjectFile } from '../shared/types';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 
 interface FileExplorerProps {
   files: ProjectFile[];
@@ -87,27 +94,18 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ files, selectedFileI
   const { showAlert } = useDialog();
   const [contextMenu, setContextMenu] = useState<{x: number, y: number, file: ProjectFile} | null>(null);
 
-  useEffect(() => {
-    const handleClick = () => setContextMenu(null);
-    window.addEventListener('click', handleClick);
-    return () => window.removeEventListener('click', handleClick);
-  }, []);
-
   const handleContextMenu = (e: React.MouseEvent, file: ProjectFile) => {
     e.preventDefault();
     e.stopPropagation();
     setContextMenu({ x: e.clientX, y: e.clientY, file });
   };
 
-  const handleDownload = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if(contextMenu) {
-        await showAlert({
-          title: t('explorer.downloadStartedTitle'),
-          message: t('explorer.downloadStartedMessage', { name: contextMenu.file.name }),
-        });
-        setContextMenu(null);
-    }
+  const handleDownload = async (file: ProjectFile) => {
+    await showAlert({
+      title: t('explorer.downloadStartedTitle'),
+      message: t('explorer.downloadStartedMessage', { name: file.name }),
+    });
+    setContextMenu(null);
   };
 
   return (
@@ -125,33 +123,49 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ files, selectedFileI
         ))}
       </div>
 
-      {contextMenu && (
-        <div 
-            className="fixed z-50 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-xl rounded-lg py-1 w-48 animate-in fade-in zoom-in-95 duration-100"
-            style={{ top: contextMenu.y, left: contextMenu.x }}
-        >
-            <div className="px-3 py-1.5 border-b border-zinc-100 dark:border-zinc-700 mb-1">
-                <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{contextMenu.file.name}</p>
-            </div>
-            <button 
-                onClick={() => { onSelectFile(contextMenu.file); setContextMenu(null); }}
-                className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-2"
-            >
-                <Eye className="w-3.5 h-3.5" /> {t('explorer.openPreview')}
-            </button>
-            <button 
-                onClick={handleDownload}
-                className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-2"
-            >
-                <Download className="w-3.5 h-3.5" /> {t('explorer.downloadFile')}
-            </button>
-             <button 
-                className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-2"
-            >
-                <ExternalLink className="w-3.5 h-3.5" /> {t('explorer.revealFinder')}
-            </button>
-        </div>
-      )}
+      <DropdownMenu open={Boolean(contextMenu)} onOpenChange={(open) => !open && setContextMenu(null)}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-hidden
+            tabIndex={-1}
+            style={{
+              position: 'fixed',
+              left: contextMenu?.x ?? -9999,
+              top: contextMenu?.y ?? -9999,
+              width: 1,
+              height: 1,
+              opacity: 0,
+              pointerEvents: 'none',
+            }}
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" side="right" className="w-48">
+          <DropdownMenuLabel className="truncate">{contextMenu?.file.name ?? ''}</DropdownMenuLabel>
+          <DropdownMenuItem
+            onSelect={() => {
+              if (!contextMenu) return;
+              onSelectFile(contextMenu.file);
+              setContextMenu(null);
+            }}
+            className="gap-2"
+          >
+            <Eye className="w-3.5 h-3.5" /> {t('explorer.openPreview')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              if (!contextMenu) return;
+              void handleDownload(contextMenu.file);
+            }}
+            className="gap-2"
+          >
+            <Download className="w-3.5 h-3.5" /> {t('explorer.downloadFile')}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="gap-2">
+            <ExternalLink className="w-3.5 h-3.5" /> {t('explorer.revealFinder')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 };

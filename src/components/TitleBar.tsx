@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Square, X, Settings, Package, History, Copy } from 'lucide-react';
 import { getCurrentWindow, type Window as TauriWindow } from '@tauri-apps/api/window';
 import { useTranslation } from 'react-i18next';
+import { Button } from './Button';
 
 interface TitleBarProps {
   onOpenSettings: () => void;
@@ -122,10 +123,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenSettings, onToggleHist
 
         <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 mx-1"></div>
 
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
           onClick={onToggleHistory}
           className={`
-            flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium transition-all
+            h-6 rounded px-2 text-xs font-medium transition-all
             ${
               isHistoryOpen
                 ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
@@ -135,42 +139,54 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenSettings, onToggleHist
         >
           <History className="w-3.5 h-3.5" />
           {t('titleBar.history')}
-        </button>
+        </Button>
       </div>
 
       <div className="flex-1 h-full" />
 
       {/* Right: Window Controls */}
       <div className="flex items-center h-full" data-window-control="true">
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
           onClick={onOpenSettings}
-          className="h-full px-4 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 transition-colors flex items-center justify-center"
+          className="h-full w-12 rounded-none px-0 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
           title={t('titleBar.settings')}
         >
           <Settings className="w-4 h-4" />
-        </button>
+        </Button>
 
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
           onClick={() => void handleMinimize()}
-          className="h-full w-12 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 dark:text-zinc-500 flex items-center justify-center transition-colors"
+          className="h-full w-12 rounded-none px-0 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 dark:text-zinc-500"
           title={t('titleBar.minimize')}
         >
           <Minus className="w-4 h-4" />
-        </button>
-        <button
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
           onClick={() => void handleToggleMaximize()}
-          className="h-full w-12 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 dark:text-zinc-500 flex items-center justify-center transition-colors"
+          className="h-full w-12 rounded-none px-0 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 dark:text-zinc-500"
           title={isMaximized ? t('titleBar.restore') : t('titleBar.maximize')}
         >
           {isMaximized ? <Copy className="w-3 h-3" /> : <Square className="w-3 h-3" />}
-        </button>
-        <button
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
           onClick={() => void handleClose()}
-          className="h-full w-12 hover:bg-red-500 hover:text-white text-zinc-400 dark:text-zinc-500 flex items-center justify-center transition-colors"
+          className="h-full w-12 rounded-none px-0 hover:bg-red-500 hover:text-white text-zinc-400 dark:text-zinc-500"
           title={t('titleBar.close')}
         >
           <X className="w-4 h-4" />
-        </button>
+        </Button>
       </div>
     </div>
   );

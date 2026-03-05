@@ -1,10 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DesktopSettings } from '../shared/types';
 import { Button } from './Button';
 import { X, Monitor, HardDrive, Cpu, Palette, Globe, FolderOpen, RefreshCcw, Info, Github, ExternalLink, Trash2, RotateCcw, Sun, Moon, Laptop, Terminal } from 'lucide-react';
 import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
+import { Dialog, DialogContent } from './ui/dialog';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import { Switch } from './ui/switch';
+import { Input } from './ui/input';
+import { Slider } from './ui/slider';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 import {
   assertRuntimeCommandOk,
   RuntimeCheckDependency,
@@ -37,6 +49,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const [isScanning, setIsScanning] = useState<string | null>(null); 
   const [isScanningAll, setIsScanningAll] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setLocalSettings(settings);
+    setActiveTab('general');
+  }, [isOpen, settings]);
 
   if (!isOpen) return null;
 
@@ -264,20 +282,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       }, 1000);
   };
 
-  const TabButton = ({ id, icon: Icon, label }: { id: SettingsTab, icon: any, label: string }) => (
-    <button
-      onClick={() => setActiveTab(id)}
-      className={`
-        w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-all
-        ${activeTab === id 
-          ? 'bg-zinc-900 text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900 shadow-sm' 
-          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200'}
-      `}
-    >
-      <Icon className="w-4 h-4" /> {label}
-    </button>
-  );
-
   const tabLabelMap: Record<SettingsTab, string> = {
     general: t('settings.tabs.general'),
     storage: t('settings.tabs.storage'),
@@ -326,16 +330,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
                 <Globe className="w-5 h-5" /> {t('settings.general.language')}
               </h3>
-              <select 
-                value={localSettings.language}
-                onChange={(e) => handleChange('language', e.target.value)}
-                className="w-full px-4 py-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-sm text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 focus:outline-none"
-              >
-                <option value="system">{t('settings.general.languageOptions.system')}</option>
-                <option value="en">{t('settings.general.languageOptions.en')}</option>
-                <option value="zh">{t('settings.general.languageOptions.zh')}</option>
-                <option value="ja">{t('settings.general.languageOptions.ja')}</option>
-              </select>
+              <Select value={localSettings.language} onValueChange={(value) => handleChange('language', value)}>
+                <SelectTrigger className="w-full h-10">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="system">{t('settings.general.languageOptions.system')}</SelectItem>
+                  <SelectItem value="en">{t('settings.general.languageOptions.en')}</SelectItem>
+                  <SelectItem value="zh">{t('settings.general.languageOptions.zh')}</SelectItem>
+                  <SelectItem value="ja">{t('settings.general.languageOptions.ja')}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800">
@@ -348,30 +353,20 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.general.debugPanel')}</p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.general.debugPanelDescription')}</p>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={localSettings.enableDebugPanel}
-                    onChange={(e) => handleChange('enableDebugPanel', e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-zinc-900 dark:peer-checked:bg-zinc-100"></div>
-                </label>
+                <Switch
+                  checked={localSettings.enableDebugPanel}
+                  onCheckedChange={(checked) => handleChange('enableDebugPanel', checked)}
+                />
               </div>
               <div className="mt-3 flex items-center justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3">
                 <div>
                   <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.general.runtimeCommandLogs')}</p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.general.runtimeCommandLogsDescription')}</p>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={localSettings.enableRuntimeCommandLogs}
-                    onChange={(e) => handleChange('enableRuntimeCommandLogs', e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-zinc-900 dark:peer-checked:bg-zinc-100"></div>
-                </label>
+                <Switch
+                  checked={localSettings.enableRuntimeCommandLogs}
+                  onCheckedChange={(checked) => handleChange('enableRuntimeCommandLogs', checked)}
+                />
               </div>
             </div>
 
@@ -403,11 +398,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">{t('settings.storage.workspaceDescription')}</p>
                
                <div className="flex gap-2">
-                 <input 
-                   type="text" 
+                 <Input
+                   type="text"
                    value={localSettings.workspacePath}
                    onChange={(e) => handleChange('workspacePath', e.target.value)}
-                   className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-600 dark:text-zinc-300 focus:ring-1 focus:ring-zinc-400 outline-none"
+                   className="flex-1 font-mono text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800"
                  />
                  <Button variant="secondary" size="sm" className="shrink-0">
                     <FolderOpen className="w-4 h-4 mr-2" /> {t('settings.actions.browse')}
@@ -419,27 +414,26 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <div>
                    <div className="flex items-center justify-between mb-2">
                       <h4 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.storage.historyRetention')}</h4>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input 
-                        type="checkbox" 
+                      <Switch
                         checked={localSettings.keepHistory}
-                        onChange={(e) => handleChange('keepHistory', e.target.checked)}
-                        className="sr-only peer" 
-                        />
-                        <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-zinc-900 dark:peer-checked:bg-zinc-100"></div>
-                      </label>
+                        onCheckedChange={(checked) => handleChange('keepHistory', checked)}
+                      />
                    </div>
-                   <select 
-                        disabled={!localSettings.keepHistory}
-                        value={localSettings.historyRetentionCount}
-                        onChange={(e) => handleChange('historyRetentionCount', parseInt(e.target.value))}
-                        className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm disabled:opacity-50"
+                   <Select
+                     disabled={!localSettings.keepHistory}
+                     value={String(localSettings.historyRetentionCount)}
+                     onValueChange={(value) => handleChange('historyRetentionCount', parseInt(value, 10))}
                    >
-                       <option value={5}>{t('settings.storage.historyOptions.last5')}</option>
-                       <option value={10}>{t('settings.storage.historyOptions.last10')}</option>
-                       <option value={20}>{t('settings.storage.historyOptions.last20')}</option>
-                       <option value={50}>{t('settings.storage.historyOptions.last50')}</option>
-                   </select>
+                     <SelectTrigger>
+                       <SelectValue />
+                     </SelectTrigger>
+                     <SelectContent>
+                       <SelectItem value="5">{t('settings.storage.historyOptions.last5')}</SelectItem>
+                       <SelectItem value="10">{t('settings.storage.historyOptions.last10')}</SelectItem>
+                       <SelectItem value="20">{t('settings.storage.historyOptions.last20')}</SelectItem>
+                       <SelectItem value="50">{t('settings.storage.historyOptions.last50')}</SelectItem>
+                     </SelectContent>
+                   </Select>
                 </div>
 
                 <div className="space-y-4">
@@ -450,14 +444,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                       </div>
                       <span className="text-sm font-mono font-bold text-zinc-900 dark:text-zinc-100">{localSettings.storageLimitGB} GB</span>
                    </div>
-                   <input 
-                     type="range" 
-                     min="1" 
-                     max="20" 
-                     step="1"
-                     value={localSettings.storageLimitGB}
-                     onChange={(e) => handleChange('storageLimitGB', parseInt(e.target.value))}
-                     className="w-full h-2 bg-zinc-200 dark:bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-zinc-900 dark:accent-zinc-100"
+                   <Slider
+                     min={1}
+                     max={20}
+                     step={1}
+                     value={[localSettings.storageLimitGB]}
+                     onValueChange={(value) => handleChange('storageLimitGB', value[0] ?? 1)}
                    />
 
                    <div className="bg-zinc-50 dark:bg-zinc-800/50 p-4 rounded-lg border border-zinc-100 dark:border-zinc-800">
@@ -487,13 +479,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       case 'runtime':
         const PathConfig = ({ label, valueKey }: { label: string, valueKey: keyof DesktopSettings }) => (
             <div className="space-y-2">
-                <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{label}</label>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{label}</div>
                 <div className="flex gap-2">
-                    <input 
-                        type="text" 
-                        value={localSettings[valueKey] as string}
-                        onChange={(e) => handleChange(valueKey, e.target.value)}
-                        className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                    <Input
+                      type="text"
+                      value={localSettings[valueKey] as string}
+                      onChange={(e) => handleChange(valueKey, e.target.value)}
+                      className="flex-1 font-mono bg-zinc-50 dark:bg-zinc-800"
                     />
                     <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
                         <FolderOpen className="w-4 h-4" />
@@ -540,12 +532,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
               <div className="space-y-2">
                 <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.configPath')}</label>
-                <input
+                <Input
                   type="text"
                   placeholder={t('settings.cli.configPathPlaceholder')}
                   value={localSettings.cliConfigPath}
                   onChange={(e) => handleChange('cliConfigPath', e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                  className="w-full font-mono bg-zinc-50 dark:bg-zinc-800"
                 />
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.cli.configPathHint')}</p>
               </div>
@@ -553,30 +545,32 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
                   <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.logLevel')}</label>
-                  <select
+                  <Select
                     value={localSettings.cliLogLevel}
-                    onChange={(e) => handleChange('cliLogLevel', e.target.value)}
-                    className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                    onValueChange={(value) => handleChange('cliLogLevel', value)}
                   >
-                    <option value="debug">{t('settings.cli.logLevels.debug')}</option>
-                    <option value="info">{t('settings.cli.logLevels.info')}</option>
-                    <option value="warn">{t('settings.cli.logLevels.warn')}</option>
-                    <option value="error">{t('settings.cli.logLevels.error')}</option>
-                    <option value="silent">{t('settings.cli.logLevels.silent')}</option>
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="debug">{t('settings.cli.logLevels.debug')}</SelectItem>
+                      <SelectItem value="info">{t('settings.cli.logLevels.info')}</SelectItem>
+                      <SelectItem value="warn">{t('settings.cli.logLevels.warn')}</SelectItem>
+                      <SelectItem value="error">{t('settings.cli.logLevels.error')}</SelectItem>
+                      <SelectItem value="silent">{t('settings.cli.logLevels.silent')}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
                   <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.debugMode')}</label>
-                  <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+                  <div className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
                     <span className="text-xs text-zinc-600 dark:text-zinc-300">{t('settings.cli.debugModeHint')}</span>
-                    <input
-                      type="checkbox"
+                    <Switch
                       checked={localSettings.cliDebugMode}
-                      onChange={(e) => handleChange('cliDebugMode', e.target.checked)}
-                      className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                      onCheckedChange={(checked) => handleChange('cliDebugMode', checked)}
                     />
-                  </label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -588,35 +582,31 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
               <div className="space-y-2">
                 <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.packParentDepth')}</label>
-                <input
+                <Input
                   type="number"
                   min={0}
                   max={10}
                   value={localSettings.cliPackParentDepth}
                   onChange={(e) => handleChange('cliPackParentDepth', Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                  className="w-full bg-zinc-50 dark:bg-zinc-800"
                 />
               </div>
 
-              <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+              <div className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
                 <span className="text-sm text-zinc-700 dark:text-zinc-200">{t('settings.cli.packStrict')}</span>
-                <input
-                  type="checkbox"
+                <Switch
                   checked={localSettings.cliPackStrict}
-                  onChange={(e) => handleChange('cliPackStrict', e.target.checked)}
-                  className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                  onCheckedChange={(checked) => handleChange('cliPackStrict', checked)}
                 />
-              </label>
+              </div>
 
-              <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+              <div className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
                 <span className="text-sm text-zinc-700 dark:text-zinc-200">{t('settings.cli.packAllowMissing')}</span>
-                <input
-                  type="checkbox"
+                <Switch
                   checked={localSettings.cliPackAllowMissing}
-                  onChange={(e) => handleChange('cliPackAllowMissing', e.target.checked)}
-                  className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                  onCheckedChange={(checked) => handleChange('cliPackAllowMissing', checked)}
                 />
-              </label>
+              </div>
             </div>
 
             <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
@@ -626,24 +616,22 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
               <div className="space-y-2">
                 <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.convertPipeline')}</label>
-                <input
+                <Input
                   type="text"
                   value={localSettings.cliConvertPipeline}
                   onChange={(e) => handleChange('cliConvertPipeline', e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                  className="w-full font-mono bg-zinc-50 dark:bg-zinc-800"
                 />
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.cli.convertPipelineHint')}</p>
               </div>
 
-              <label className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
+              <div className="flex items-center justify-between rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2">
                 <span className="text-sm text-zinc-700 dark:text-zinc-200">{t('settings.cli.keepTypstIntermediate')}</span>
-                <input
-                  type="checkbox"
+                <Switch
                   checked={localSettings.cliKeepIntermediateTypst}
-                  onChange={(e) => handleChange('cliKeepIntermediateTypst', e.target.checked)}
-                  className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                  onCheckedChange={(checked) => handleChange('cliKeepIntermediateTypst', checked)}
                 />
-              </label>
+              </div>
             </div>
 
             <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
@@ -653,12 +641,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <div className="space-y-2">
                 <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultBibliography')}</label>
                 <div className="flex gap-2">
-                  <input
+                  <Input
                     type="text"
                     placeholder={t('settings.cli.defaultBibliographyPlaceholder')}
                     value={localSettings.defaultBibliographyPath}
                     onChange={(e) => handleChange('defaultBibliographyPath', e.target.value)}
-                    className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                    className="flex-1 font-mono bg-zinc-50 dark:bg-zinc-800"
                   />
                   <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
                     <FolderOpen className="w-4 h-4" />
@@ -668,12 +656,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <div className="space-y-2">
                 <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">{t('settings.cli.defaultTemplate')}</label>
                 <div className="flex gap-2">
-                  <input
+                  <Input
                     type="text"
                     placeholder={t('settings.cli.defaultTemplatePlaceholder')}
                     value={localSettings.defaultTemplatePath}
                     onChange={(e) => handleChange('defaultTemplatePath', e.target.value)}
-                    className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm font-mono text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-400 transition-colors"
+                    className="flex-1 font-mono bg-zinc-50 dark:bg-zinc-800"
                   />
                   <Button variant="secondary" size="sm" className="px-3" title={t('settings.actions.browse')}>
                     <FolderOpen className="w-4 h-4" />
@@ -719,60 +707,85 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   };
 
   return (
-    <div 
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/60 backdrop-blur-sm p-4 transition-all"
-        onClick={onClose}
-    >
-      <div 
-        className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl w-full max-w-4xl h-[650px] flex overflow-hidden border border-zinc-200 dark:border-zinc-800 animate-in fade-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        hideClose
+        className="w-full max-w-4xl h-[650px] p-0 overflow-hidden border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
       >
-        
-        {/* Left Sidebar */}
-        <div className="w-64 bg-zinc-50 dark:bg-zinc-950/50 border-r border-zinc-200 dark:border-zinc-800 flex flex-col">
-          <div className="p-6 pb-2">
-            <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">{t('settings.title')}</h2>
-          </div>
-          
-          <nav className="flex-1 px-3 py-4 flex flex-col h-full overflow-hidden">
-            {/* Top Tabs */}
-            <div className="space-y-1">
-                <TabButton id="general" icon={Monitor} label={t('settings.tabs.general')} />
-                <TabButton id="storage" icon={HardDrive} label={t('settings.tabs.storage')} />
-                <TabButton id="runtime" icon={Cpu} label={t('settings.tabs.runtime')} />
-                <TabButton id="cli" icon={Terminal} label={t('settings.tabs.cli')} />
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => setActiveTab(value as SettingsTab)}
+          className="w-full h-full flex"
+        >
+          <div className="w-64 bg-zinc-50 dark:bg-zinc-950/50 border-r border-zinc-200 dark:border-zinc-800 flex flex-col">
+            <div className="p-6 pb-2">
+              <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">{t('settings.title')}</h2>
             </div>
-            
-            {/* Spacer to force bottom alignment */}
-            <div className="flex-1"></div>
-            
-            {/* Bottom Tab */}
-            <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 mt-2">
-                <TabButton id="about" icon={Info} label={t('settings.tabs.about')} />
+
+            <nav className="flex-1 px-3 py-4 flex flex-col h-full overflow-hidden">
+              <TabsList
+                orientation="vertical"
+                className="h-auto w-full flex flex-col items-stretch gap-1 bg-transparent p-0"
+              >
+                <TabsTrigger value="general" className="justify-start gap-3 px-3 py-2.5">
+                  <Monitor className="w-4 h-4" /> {t('settings.tabs.general')}
+                </TabsTrigger>
+                <TabsTrigger value="storage" className="justify-start gap-3 px-3 py-2.5">
+                  <HardDrive className="w-4 h-4" /> {t('settings.tabs.storage')}
+                </TabsTrigger>
+                <TabsTrigger value="runtime" className="justify-start gap-3 px-3 py-2.5">
+                  <Cpu className="w-4 h-4" /> {t('settings.tabs.runtime')}
+                </TabsTrigger>
+                <TabsTrigger value="cli" className="justify-start gap-3 px-3 py-2.5">
+                  <Terminal className="w-4 h-4" /> {t('settings.tabs.cli')}
+                </TabsTrigger>
+              </TabsList>
+
+              <div className="flex-1" />
+
+              <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 mt-2">
+                <TabsList
+                  orientation="vertical"
+                  className="h-auto w-full flex flex-col items-stretch bg-transparent p-0"
+                >
+                  <TabsTrigger value="about" className="justify-start gap-3 px-3 py-2.5">
+                    <Info className="w-4 h-4" /> {t('settings.tabs.about')}
+                  </TabsTrigger>
+                </TabsList>
+              </div>
+            </nav>
+          </div>
+
+          <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-900">
+            <div className="flex items-center justify-between p-6 border-b border-zinc-100 dark:border-zinc-800">
+              <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">{tabLabelMap[activeTab]}</h2>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onClose}
+                className="text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <X className="w-5 h-5" />
+              </Button>
             </div>
-          </nav>
-        </div>
 
-        {/* Right Content */}
-        <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-900">
-          <div className="flex items-center justify-between p-6 border-b border-zinc-100 dark:border-zinc-800">
-            <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">{tabLabelMap[activeTab]}</h2>
-            <button onClick={onClose} className="p-2 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full transition-colors">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-          
-          <div className="flex-1 overflow-y-auto p-8">
-            {renderTabContent()}
-          </div>
+            <div className="flex-1 overflow-y-auto p-8">
+              {renderTabContent()}
+            </div>
 
-          <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3">
-             <Button variant="ghost" onClick={onClose} className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200">{t('settings.footer.discard')}</Button>
-             <Button onClick={handleSave}>{t('settings.footer.applySave')}</Button>
+            <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3">
+              <Button
+                variant="ghost"
+                onClick={onClose}
+                className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+              >
+                {t('settings.footer.discard')}
+              </Button>
+              <Button onClick={handleSave}>{t('settings.footer.applySave')}</Button>
+            </div>
           </div>
-        </div>
-
-      </div>
-    </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   );
 };

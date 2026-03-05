@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { FileType, Image, File as FileIcon, X, Plus, Folder, FolderOpen } from 'lucide-react';
 import { AssetSelectionInput, FileAsset } from '../shared/types';
 import { useTranslation } from 'react-i18next';
+import { Button } from './Button';
 
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;
@@ -171,28 +172,37 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
              </div>
              <div className="flex items-center gap-2">
                {onClear && assets.length > 0 && (
-                 <button 
+                 <Button
+                   type="button"
+                   variant="ghost"
+                   size="sm"
                    onClick={onClear}
-                   className="text-[10px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
+                   className="h-6 px-1 text-[10px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
                    disabled={disabled}
                  >
                    {t('uploadZone.clear')}
-                 </button>
+                 </Button>
                )}
-               <button 
+               <Button
+                 type="button"
+                 variant="ghost"
+                 size="sm"
                  onClick={openFilePicker}
-                 className="text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+                 className="h-6 px-1 text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
                  disabled={disabled}
                >
                  <Plus className="w-3 h-3" /> {t('uploadZone.addFiles')}
-               </button>
-               <button
+               </Button>
+               <Button
+                 type="button"
+                 variant="ghost"
+                 size="sm"
                  onClick={openFolderPicker}
-                 className="text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+                 className="h-6 px-1 text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
                  disabled={disabled}
                >
                  <FolderOpen className="w-3 h-3" /> {t('uploadZone.addFolder')}
-               </button>
+               </Button>
              </div>
           </div>
           
@@ -236,13 +246,16 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                       </p>
                       <p className="text-[10px] text-zinc-500 dark:text-zinc-500">{renderAssetMeta(asset)}</p>
                    </div>
-                   <button 
+                   <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={(e) => { e.stopPropagation(); onAssetRemove(asset.id); }}
-                      className="p-1 opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-red-500 transition-all"
+                      className="h-6 w-6 p-0 !px-0 !py-0 opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-red-500 transition-all"
                       disabled={disabled}
                    >
                        <X className="w-3.5 h-3.5" />
-                   </button>
+                   </Button>
                 </div>
               ))}
             </div>
