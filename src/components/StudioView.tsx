@@ -199,6 +199,39 @@ const getParentDirectory = (filePath: string): string | null => {
   return parent;
 };
 
+const isAbsolutePath = (value: string): boolean => /^([a-zA-Z]:[\\/]|\/)/.test(value);
+
+const resolvePackedDocumentPath = (packOutDir: string, reportDocument?: string): string => {
+  const normalizedOutDir = packOutDir.replace(/[\\/]+$/, '');
+  const rawDocument = (reportDocument || '').trim();
+  if (!rawDocument) {
+    return `${normalizedOutDir}/document.md`;
+  }
+  if (isAbsolutePath(rawDocument)) {
+    return rawDocument;
+  }
+
+  const normalizedDocument = normalizePath(rawDocument).replace(/^\.?\//, '');
+  if (!normalizedDocument) {
+    return `${normalizedOutDir}/document.md`;
+  }
+  return `${normalizedOutDir}/${normalizedDocument}`;
+};
+
+const resolveCommandInputPath = (cwd: string, filePath: string): string => {
+  const normalizedCwd = normalizePath(cwd).replace(/\/+$/, '');
+  const normalizedFilePath = normalizePath(filePath);
+  if (!normalizedCwd || !normalizedFilePath) return filePath;
+
+  const loweredCwd = normalizedCwd.toLowerCase();
+  const loweredFilePath = normalizedFilePath.toLowerCase();
+  if (loweredFilePath === loweredCwd) return '.';
+  if (loweredFilePath.startsWith(`${loweredCwd}/`)) {
+    return normalizedFilePath.slice(normalizedCwd.length + 1);
+  }
+  return filePath;
+};
+
 export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const { t } = useTranslation();
   const [mainFile, setMainFile] = useState<File | null>(null);
@@ -568,7 +601,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   }, []);
 
   const preparePackRunContext = useCallback(async (
-    packOutDirName: string,
+    packOutDirName?: string,
   ): Promise<PreparedPackRunContext> => {
     if (!mainFile) {
       throw new Error('main markdown file is required before pack.');
@@ -600,7 +633,10 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     const resourceSnapshot = resourcesRef.current;
 
     const reportPath = `${workspace.workspaceDir}/pack-preflight-report.json`;
-    const packOutDir = `${workspace.workspaceDir}/${packOutDirName}`;
+    const trimmedPackOutDirName = (packOutDirName || '').trim().replace(/^\/+|\/+$/g, '');
+    const packOutDir = trimmedPackOutDirName
+      ? `${workspace.workspaceDir}/${trimmedPackOutDirName}`
+      : workspace.workspaceDir;
     const markdownSourcePath = mainFileSourcePath || getNativeFilePath(mainFile) || workspace.inputMarkdownPath;
     const packCwd = getParentDirectory(markdownSourcePath) || workspace.workspaceDir;
     const bibliographySourcePath = getNativeFilePath(bibFile) || workspace.bibliographyPath;
@@ -865,7 +901,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         await delay(600);
       }
 
-      const prepared = await preparePackRunContext('packed');
+      const prepared = await preparePackRunContext();
 
       setStatusMessage(t('studio.status.runningPack'));
       const { output, resolvedMdshipPath } = await runRuntimeCommand({
@@ -883,9 +919,10 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
       const report = await readPreflightReport(prepared.reportPath);
       syncResourcesFromPreflight(report);
 
+      const resolvedPackedDocumentPath = resolvePackedDocumentPath(prepared.packOutDir, report?.pack?.document);
       setWorkspaceDir(prepared.workspaceDir);
       setPackOutDir(prepared.packOutDir);
-      setPackedDocumentPath(`${prepared.packOutDir}/${report?.pack?.document || 'document.md'}`);
+      setPackedDocumentPath(resolvedPackedDocumentPath);
 
       await refreshWorkspaceFiles(prepared.workspaceDir);
 
@@ -952,19 +989,21 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         await delay(600);
       }
 
+      const convertCwd = packOutDir;
+      const convertInputPath = resolveCommandInputPath(convertCwd, packedDocumentPath);
       const args = buildConvertArgs({
         settings: desktopSettings,
-        inputPath: packedDocumentPath,
+        inputPath: convertInputPath,
         profile: selectedProfile,
         typOutputPath,
         pdfOutputPath,
-        resourcePaths: [packOutDir],
+        resourcePaths: [convertCwd],
       });
 
       const { output, resolvedMdshipPath } = await runRuntimeCommand({
         settings: desktopSettings,
         mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
-        cwd: workspaceDir,
+        cwd: convertCwd,
         args,
         autoResolveBinary: true,
       });
@@ -978,7 +1017,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
         output,
         binaryPath: output.binaryPath || resolvedMdshipPath,
         args: output.args,
-        cwd: workspaceDir,
+        cwd: convertCwd,
         fallbackMessage: t('studio.rawErrors.convertFailed'),
       });
 
