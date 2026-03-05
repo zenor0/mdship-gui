@@ -28,9 +28,10 @@ export interface BuildPackArgsOptions {
 export interface BuildConvertArgsOptions {
   settings: ConvertCliSettings;
   inputPath: string;
-  profile: string;
-  typOutputPath: string;
-  pdfOutputPath: string;
+  format: 'pdf' | 'docx' | 'html' | 'epub';
+  profile?: string | null;
+  outputPath: string;
+  typOutputPath?: string;
   resourcePaths?: string[];
 }
 
@@ -100,36 +101,45 @@ export const buildPackArgs = ({
 export const buildConvertArgs = ({
   settings,
   inputPath,
+  format,
   profile,
+  outputPath,
   typOutputPath,
-  pdfOutputPath,
   resourcePaths = [],
 }: BuildConvertArgsOptions): string[] => {
-  const args: string[] = [
-    'convert',
-    '--input',
-    inputPath,
-    '--to',
-    'typst',
-    '--profile',
-    profile,
-    '--out',
-    typOutputPath,
-    '--typst-compile',
-    '--typst-compile-format',
-    'pdf',
-    '--typst-compile-out',
-    pdfOutputPath,
-  ];
+  const args: string[] = ['convert', '--input', inputPath];
+
+  if (format === 'pdf') {
+    args.push(
+      '--to',
+      'typst',
+      '--out',
+      trimValue(typOutputPath) || `${outputPath}.typ`,
+      '--typst-compile',
+      '--typst-compile-format',
+      'pdf',
+      '--typst-compile-out',
+      outputPath,
+    );
+  } else {
+    args.push('--to', format, '--out', outputPath);
+  }
+
+  const profileValue = trimValue(profile);
+  if (profileValue) {
+    args.push('--profile', profileValue);
+  }
 
   pushUniquePairFlags(args, '--resource-path', resourcePaths);
 
-  if (settings.cliKeepIntermediateTypst) {
+  if (format === 'pdf' && settings.cliKeepIntermediateTypst) {
     args.push('--typst-compile-keep');
   }
 
   pushOptionalPathFlag(args, '--pandoc', settings.pandocPath);
-  pushOptionalPathFlag(args, '--typst', settings.typstPath);
+  if (format === 'pdf') {
+    pushOptionalPathFlag(args, '--typst', settings.typstPath);
+  }
   pushOptionalPathFlag(args, '--mermaid-mmdc', settings.mermaidPath);
   pushOptionalPathFlag(args, '--pipeline', settings.cliConvertPipeline);
 

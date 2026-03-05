@@ -145,6 +145,26 @@ export const pickMarkdownFile = async (): Promise<PickedTextFile | null> =>
 export const pickAssetFolder = async (): Promise<PickedAssetFolder | null> =>
   invokeDesktop<PickedAssetFolder | null>('pick_asset_folder', undefined, 'pickAssetFolder');
 
+export const exportWorkspaceFile = async (
+  path: string,
+  suggestedName?: string,
+): Promise<string | null> =>
+  invokeDesktop<string | null>(
+    'export_workspace_file',
+    { path, suggestedName: suggestedName?.trim() || null },
+    'exportWorkspaceFile',
+  );
+
+export const exportWorkspaceDirectory = async (
+  path: string,
+  suggestedName?: string,
+): Promise<string | null> =>
+  invokeDesktop<string | null>(
+    'export_workspace_directory',
+    { path, suggestedName: suggestedName?.trim() || null },
+    'exportWorkspaceDirectory',
+  );
+
 export const runCommand = async (request: CommandRequest): Promise<CommandOutput> => {
   const resolvedBinaryPath = request.mdshipPath?.trim() || 'mdship';
   const resolvedArgs = Array.isArray(request.args) ? [...request.args] : [];

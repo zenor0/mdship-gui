@@ -100,3 +100,4 @@ export interface ResourceItem {
 }
 
 export type ViewMode = 'edit' | 'preview';
+export type ConvertTarget = 'pdf' | 'docx' | 'html' | 'epub' | 'packaged-folder';

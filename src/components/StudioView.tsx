@@ -34,9 +34,11 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     projectFiles,
     selectedResultFile,
     bibFile,
+    convertTarget,
     selectedProfile,
     profiles,
     outputFileName,
+    exportWithDialog,
     simulateSlow,
     statusMessage,
     lastError,
@@ -47,8 +49,10 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
     setSimulateSlow,
     setResources,
     setProjectName,
+    setConvertTarget,
     setSelectedProfile,
     setOutputFileName,
+    setExportWithDialog,
     setSelectedResultFile,
     setBibFile,
     setAssets,
@@ -234,11 +238,15 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                 handleConvert={handleConvert}
                 isConvertMenuOpen={isConvertMenuOpen}
                 setIsConvertMenuOpen={setIsConvertMenuOpen}
+                convertTarget={convertTarget}
+                onConvertTargetChange={setConvertTarget}
                 profiles={profiles}
                 selectedProfile={selectedProfile}
                 onProfileChange={setSelectedProfile}
                 outputFileName={outputFileName}
                 onOutputFileNameChange={setOutputFileName}
+                exportWithDialog={exportWithDialog}
+                onExportWithDialogChange={setExportWithDialog}
               />
 
               <div className="flex-1 overflow-hidden flex" ref={containerRef}>

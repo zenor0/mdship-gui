@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, RotateCcw, ArrowRight, ArrowLeft, ChevronDown, Folder } from 'lucide-react';
 import { Button } from '../Button';
-import { ViewMode, ResourceItem } from '../../shared/types';
+import { ConvertTarget, ViewMode, ResourceItem } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
 import {
   DropdownMenu,
@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { Label } from '../ui/label';
+import { Switch } from '../ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Input } from '../ui/input';
 
@@ -28,11 +29,15 @@ interface ToolbarProps {
   handleConvert: () => void;
   isConvertMenuOpen: boolean;
   setIsConvertMenuOpen: (open: boolean) => void;
+  convertTarget: ConvertTarget;
+  onConvertTargetChange: (value: ConvertTarget) => void;
   profiles: string[];
   selectedProfile: string;
   onProfileChange: (value: string) => void;
   outputFileName: string;
   onOutputFileNameChange: (value: string) => void;
+  exportWithDialog: boolean;
+  onExportWithDialogChange: (value: boolean) => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -50,13 +55,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   handleConvert,
   isConvertMenuOpen,
   setIsConvertMenuOpen,
+  convertTarget,
+  onConvertTargetChange,
   profiles,
   selectedProfile,
   onProfileChange,
   outputFileName,
   onOutputFileNameChange,
+  exportWithDialog,
+  onExportWithDialogChange,
 }) => {
   const { t } = useTranslation();
+  const supportsProfile = convertTarget === 'pdf' || convertTarget === 'docx';
+  const profileEnabled = supportsProfile && profiles.length > 0;
+  const isFolderExport = convertTarget === 'packaged-folder';
+  const startButtonLabel = isFolderExport ? t('toolbar.exportPackagedFolder') : t('toolbar.startExport');
 
   return (
     <div className="h-12 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-4 bg-white dark:bg-zinc-950 shrink-0">
@@ -151,49 +164,84 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
                   <div className="space-y-3">
                     <div className="space-y-1">
-                      <Label className="text-[10px]">{t('toolbar.engine')}</Label>
-                      <Input disabled value={t('toolbar.typstPipeline')} className="h-8 text-xs" />
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label className="text-[10px]">{t('toolbar.format')}</Label>
-                      <Input disabled value={t('toolbar.pdfViaTypst')} className="h-8 text-xs" />
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label className="text-[10px]">{t('toolbar.profile')}</Label>
+                      <Label className="text-[10px]">{t('toolbar.exportTarget')}</Label>
                       <Select
-                        value={selectedProfile || 'typst/default'}
-                        onValueChange={onProfileChange}
+                        value={convertTarget}
+                        onValueChange={(value) => onConvertTargetChange(value as ConvertTarget)}
                       >
                         <SelectTrigger className="h-8 text-xs">
-                          <SelectValue placeholder={t('toolbar.defaultProfile')} />
+                          <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {profiles.length === 0 ? (
-                            <SelectItem value="typst/default">{t('toolbar.defaultProfile')}</SelectItem>
-                          ) : (
-                            profiles.map((profile) => (
-                              <SelectItem key={profile} value={profile}>
-                                {profile}
-                              </SelectItem>
-                            ))
-                          )}
+                          <SelectItem value="pdf">{t('toolbar.targetPdf')}</SelectItem>
+                          <SelectItem value="docx">{t('toolbar.targetDocx')}</SelectItem>
+                          <SelectItem value="html">{t('toolbar.targetHtml')}</SelectItem>
+                          <SelectItem value="epub">{t('toolbar.targetEpub')}</SelectItem>
+                          <SelectItem value="packaged-folder">{t('toolbar.targetPackagedFolder')}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
 
                     <div className="space-y-1">
-                      <Label className="text-[10px]">{t('toolbar.outputFile')}</Label>
-                      <div className="relative">
-                        <Folder className="w-3 h-3 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Label className="text-[10px]">{t('toolbar.profile')}</Label>
+                      {profileEnabled ? (
+                        <Select
+                          value={selectedProfile || undefined}
+                          onValueChange={onProfileChange}
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue placeholder={t('toolbar.defaultProfile')} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {profiles.map((profile) => (
+                              <SelectItem key={profile} value={profile}>
+                                {profile}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
                         <Input
-                          type="text"
-                          value={outputFileName}
-                          onChange={(event) => onOutputFileNameChange(event.target.value)}
-                          className="h-8 text-xs pl-8"
+                          disabled
+                          value={
+                            supportsProfile
+                              ? t('toolbar.noProfileAvailable')
+                              : t('toolbar.profileNotRequired')
+                          }
+                          className="h-8 text-xs"
                         />
+                      )}
+                    </div>
+
+                    {isFolderExport ? (
+                      <div className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900/40 px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {t('toolbar.packagedFolderHint')}
                       </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <Label className="text-[10px]">{t('toolbar.outputFile')}</Label>
+                        <div className="relative">
+                          <Folder className="w-3 h-3 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Input
+                            type="text"
+                            value={outputFileName}
+                            onChange={(event) => onOutputFileNameChange(event.target.value)}
+                            className="h-8 text-xs pl-8"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="rounded-md border border-zinc-200 dark:border-zinc-700 px-3 py-2 flex items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <p className="text-[11px] text-zinc-700 dark:text-zinc-300">{t('toolbar.askExportPath')}</p>
+                        <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{t('toolbar.askExportPathHint')}</p>
+                      </div>
+                      <Switch
+                        checked={exportWithDialog}
+                        onCheckedChange={onExportWithDialogChange}
+                        aria-label={t('toolbar.askExportPath')}
+                      />
                     </div>
                   </div>
 
@@ -206,7 +254,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     isLoading={isConverting}
                     className="w-full h-8 text-xs bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm mt-4"
                   >
-                    {t('toolbar.startExport')}
+                    {startButtonLabel}
                   </Button>
                 </DropdownMenuContent>
               </DropdownMenu>

@@ -1,5 +1,6 @@
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
+use rfd::FileDialog;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -167,6 +168,90 @@ pub fn read_workspace_file_base64(path: &str) -> Result<String, String> {
     Ok(BASE64_STANDARD.encode(bytes))
 }
 
+pub fn export_workspace_file(
+    path: &str,
+    suggested_name: Option<&str>,
+) -> Result<Option<String>, String> {
+    let source_path = PathBuf::from(path.trim());
+    if !source_path.exists() {
+        return Err(format!(
+            "source file does not exist: {}",
+            source_path.display()
+        ));
+    }
+    if !source_path.is_file() {
+        return Err(format!(
+            "source path is not a file: {}",
+            source_path.display()
+        ));
+    }
+
+    let default_file_name = resolve_export_file_name(&source_path, suggested_name, "output.bin");
+    let picked_target = FileDialog::new()
+        .set_file_name(&default_file_name)
+        .save_file();
+    let Some(target_path) = picked_target else {
+        return Ok(None);
+    };
+
+    if let Some(parent) = target_path.parent() {
+        fs::create_dir_all(parent).map_err(|err| {
+            format!(
+                "failed to create target parent directory {}: {err}",
+                parent.display()
+            )
+        })?;
+    }
+
+    fs::copy(&source_path, &target_path).map_err(|err| {
+        format!(
+            "failed to export file {} -> {}: {err}",
+            source_path.display(),
+            target_path.display()
+        )
+    })?;
+
+    Ok(Some(target_path.display().to_string()))
+}
+
+pub fn export_workspace_directory(
+    path: &str,
+    suggested_name: Option<&str>,
+) -> Result<Option<String>, String> {
+    let source_dir = PathBuf::from(path.trim());
+    if !source_dir.exists() {
+        return Err(format!(
+            "source directory does not exist: {}",
+            source_dir.display()
+        ));
+    }
+    if !source_dir.is_dir() {
+        return Err(format!(
+            "source path is not a directory: {}",
+            source_dir.display()
+        ));
+    }
+
+    let picked_parent = FileDialog::new().pick_folder();
+    let Some(target_parent) = picked_parent else {
+        return Ok(None);
+    };
+
+    let source_name = source_dir
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("package");
+    let folder_name = suggested_name
+        .map(sanitize_project_name)
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| sanitize_project_name(source_name));
+    let target_dir = dedupe_export_directory_path(&target_parent, &folder_name);
+
+    copy_directory_recursive(&source_dir, &target_dir)?;
+
+    Ok(Some(target_dir.display().to_string()))
+}
+
 fn collect_workspace_entries(
     root: &Path,
     current: &Path,
@@ -201,6 +286,84 @@ fn collect_workspace_entries(
 
     directories.extend(files);
     Ok(directories)
+}
+
+fn resolve_export_file_name(
+    source_path: &Path,
+    suggested_name: Option<&str>,
+    fallback: &str,
+) -> String {
+    if let Some(value) = suggested_name {
+        let sanitized = sanitize_file_name(value, fallback);
+        if !sanitized.is_empty() {
+            return sanitized;
+        }
+    }
+
+    source_path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .map(|value| sanitize_file_name(value, fallback))
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn dedupe_export_directory_path(parent: &Path, base_name: &str) -> PathBuf {
+    let normalized_name = sanitize_project_name(base_name);
+    let default_name = if normalized_name.is_empty() {
+        "package".to_string()
+    } else {
+        normalized_name
+    };
+
+    let initial = parent.join(&default_name);
+    if !initial.exists() {
+        return initial;
+    }
+
+    let mut index = 1;
+    loop {
+        let candidate = parent.join(format!("{default_name}-{index}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+        index += 1;
+    }
+}
+
+fn copy_directory_recursive(source: &Path, target: &Path) -> Result<(), String> {
+    fs::create_dir_all(target).map_err(|err| {
+        format!(
+            "failed to create export directory {}: {err}",
+            target.display()
+        )
+    })?;
+
+    for entry_result in fs::read_dir(source)
+        .map_err(|err| format!("failed to read source {}: {err}", source.display()))?
+    {
+        let entry = entry_result
+            .map_err(|err| format!("failed to read source entry in {}: {err}", source.display()))?;
+        let source_path = entry.path();
+        let target_path = target.join(entry.file_name());
+        let metadata = entry
+            .metadata()
+            .map_err(|err| format!("failed to read metadata {}: {err}", source_path.display()))?;
+
+        if metadata.is_dir() {
+            copy_directory_recursive(&source_path, &target_path)?;
+            continue;
+        }
+
+        fs::copy(&source_path, &target_path).map_err(|err| {
+            format!(
+                "failed to copy {} -> {}: {err}",
+                source_path.display(),
+                target_path.display()
+            )
+        })?;
+    }
+
+    Ok(())
 }
 
 fn build_directory_entry(root: &Path, path: &Path) -> Result<WorkspaceFileEntry, String> {

@@ -1,7 +1,8 @@
-import { Dispatch, SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
+import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import {
   AssetSelectionInput,
+  ConvertTarget,
   DesktopSettings,
   FileAsset,
   ProjectFile,
@@ -15,6 +16,8 @@ import {
   buildPackArgs,
   CommandOutput,
   createWorkspace,
+  exportWorkspaceDirectory,
+  exportWorkspaceFile,
   isDesktopRuntime,
   listWorkspaceFiles,
   pickAssetFolder,
@@ -72,9 +75,11 @@ interface UseStudioWorkflowResult {
   projectFiles: ProjectFile[];
   selectedResultFile: ProjectFile | null;
   bibFile: File | null;
+  convertTarget: ConvertTarget;
   selectedProfile: string;
   profiles: string[];
   outputFileName: string;
+  exportWithDialog: boolean;
   simulateSlow: boolean;
   statusMessage: string;
   lastError: string | null;
@@ -85,8 +90,10 @@ interface UseStudioWorkflowResult {
   setSimulateSlow: Dispatch<SetStateAction<boolean>>;
   setResources: Dispatch<SetStateAction<ResourceItem[]>>;
   setProjectName: Dispatch<SetStateAction<string>>;
+  setConvertTarget: Dispatch<SetStateAction<ConvertTarget>>;
   setSelectedProfile: Dispatch<SetStateAction<string>>;
   setOutputFileName: Dispatch<SetStateAction<string>>;
+  setExportWithDialog: Dispatch<SetStateAction<boolean>>;
   setSelectedResultFile: Dispatch<SetStateAction<ProjectFile | null>>;
   setBibFile: Dispatch<SetStateAction<File | null>>;
   setAssets: Dispatch<SetStateAction<FileAsset[]>>;
@@ -104,6 +111,27 @@ interface UseStudioWorkflowResult {
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface RuntimeProfileEntry {
+  selector: string;
+  format: string;
+}
+
+const DEFAULT_TYPST_PROFILE = 'typst/default';
+const DEFAULT_OUTPUT_BASENAME = 'output';
+const DEFAULT_PACKAGED_FOLDER_NAME = 'packed-output';
+const TARGET_EXTENSION_MAP: Record<Exclude<ConvertTarget, 'packaged-folder'>, string> = {
+  pdf: 'pdf',
+  docx: 'docx',
+  html: 'html',
+  epub: 'epub',
+};
+
+const getProfileFormatByTarget = (target: ConvertTarget): string | null => {
+  if (target === 'pdf') return 'typst';
+  if (target === 'docx') return 'word';
+  return null;
+};
 
 const toProjectFiles = (entries: WorkspaceFileEntry[]): ProjectFile[] =>
   entries.map((entry) => ({
@@ -130,10 +158,19 @@ const slugify = (value: string): string => {
   return output || 'output';
 };
 
-const ensurePdfFileName = (value: string, fallback: string): string => {
+const ensureFileNameExtension = (value: string, fallback: string, extension: string): string => {
   const trimmed = value.trim();
   const next = trimmed || fallback;
-  return next.toLowerCase().endsWith('.pdf') ? next : `${next}.pdf`;
+  const normalizedExtension = extension.toLowerCase().replace(/^\./, '');
+  const extensionPattern = new RegExp(`\\.${normalizedExtension}$`, 'i');
+  return extensionPattern.test(next) ? next : `${next}.${normalizedExtension}`;
+};
+
+const replaceFileNameExtension = (value: string, extension: string, fallbackBaseName: string): string => {
+  const trimmed = value.trim();
+  const normalizedExtension = extension.toLowerCase().replace(/^\./, '');
+  const base = (trimmed || fallbackBaseName).replace(/\.[a-z0-9]+$/i, '');
+  return `${base || fallbackBaseName}.${normalizedExtension}`;
 };
 
 const normalizePath = (value: string): string => value.replace(/\\/g, '/').trim();
@@ -290,9 +327,13 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
   const [selectedResultFile, setSelectedResultFile] = useState<ProjectFile | null>(null);
 
   const [bibFile, setBibFile] = useState<File | null>(null);
-  const [selectedProfile, setSelectedProfile] = useState<string>('typst/default');
-  const [profiles, setProfiles] = useState<string[]>(['typst/default']);
+  const [convertTarget, setConvertTarget] = useState<ConvertTarget>('pdf');
+  const [selectedProfile, setSelectedProfile] = useState<string>(DEFAULT_TYPST_PROFILE);
+  const [profileCatalog, setProfileCatalog] = useState<RuntimeProfileEntry[]>([
+    { selector: DEFAULT_TYPST_PROFILE, format: 'typst' },
+  ]);
   const [outputFileName, setOutputFileName] = useState<string>(() => t('studio.defaultOutputFileName'));
+  const [exportWithDialog, setExportWithDialog] = useState(false);
   const [simulateSlow, setSimulateSlow] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [lastError, setLastError] = useState<string | null>(null);
@@ -308,6 +349,26 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
   const mdContentRef = useRef('');
 
   const showLoading = isPacking || isConverting;
+  const currentProfileFormat = getProfileFormatByTarget(convertTarget);
+
+  const profiles = useMemo(() => {
+    if (!currentProfileFormat) {
+      return [];
+    }
+
+    const matched = profileCatalog
+      .filter((entry) => entry.format === currentProfileFormat && entry.selector)
+      .map((entry) => entry.selector);
+    const deduped = Array.from(new Set(matched));
+
+    if (deduped.length > 0) {
+      return deduped;
+    }
+    if (currentProfileFormat === 'typst') {
+      return [DEFAULT_TYPST_PROFILE];
+    }
+    return [];
+  }, [currentProfileFormat, profileCatalog]);
 
   const handleMainFileChange = useCallback((file: File | null) => {
     setMainFile(file);
@@ -315,6 +376,26 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     setResources([]);
     setSelectedResourcePath(null);
   }, []);
+
+  useEffect(() => {
+    if (profiles.length === 0) {
+      setSelectedProfile('');
+      return;
+    }
+
+    setSelectedProfile((current) => (profiles.includes(current) ? current : profiles[0]));
+  }, [profiles]);
+
+  useEffect(() => {
+    if (convertTarget === 'packaged-folder') {
+      return;
+    }
+
+    const extension = TARGET_EXTENSION_MAP[convertTarget];
+    setOutputFileName((current) =>
+      replaceFileNameExtension(current, extension, DEFAULT_OUTPUT_BASENAME),
+    );
+  }, [convertTarget]);
 
   const handlePickMainFileNative = useCallback(async () => {
     if (!isDesktopRuntime()) return;
@@ -404,7 +485,8 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
 
     const name = mainFile.name.replace(/\.[^/.]+$/, '');
     setProjectName(name.charAt(0).toUpperCase() + name.slice(1));
-    setOutputFileName(`${slugify(name)}.pdf`);
+    const extension = convertTarget === 'packaged-folder' ? 'pdf' : TARGET_EXTENSION_MAP[convertTarget];
+    setOutputFileName(`${slugify(name)}.${extension}`);
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -413,12 +495,11 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
       setMdContent(content);
     };
     reader.readAsText(mainFile);
-  }, [mainFile, t]);
+  }, [convertTarget, mainFile, t]);
 
   useEffect(() => {
     if (!isDesktopRuntime()) {
-      setProfiles(['typst/default']);
-      setSelectedProfile('typst/default');
+      setProfileCatalog([{ selector: DEFAULT_TYPST_PROFILE, format: 'typst' }]);
       return;
     }
 
@@ -429,8 +510,7 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
         const runtimeOk = await ensureRuntimeReady();
         if (!runtimeOk) {
           if (!active) return;
-          setProfiles(['typst/default']);
-          setSelectedProfile('typst/default');
+          setProfileCatalog([{ selector: DEFAULT_TYPST_PROFILE, format: 'typst' }]);
           return;
         }
 
@@ -452,18 +532,25 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
           setRuntimeMdshipPath(resolvedMdshipPath);
         }
 
-        const typstProfiles = (data?.profiles || [])
-          .filter((entry) => entry.format === 'typst' && entry.selector)
-          .map((entry) => entry.selector as string);
-        const nextProfiles = typstProfiles.length > 0 ? typstProfiles : ['typst/default'];
-
         if (!active) return;
-        setProfiles(nextProfiles);
-        setSelectedProfile((current) => (nextProfiles.includes(current) ? current : nextProfiles[0]));
+        const nextProfiles = (data?.profiles || [])
+          .map((entry) => {
+            const selector = (entry.selector || '').trim();
+            if (!selector) return null;
+            return {
+              selector,
+              format: (entry.format || '').trim().toLowerCase(),
+            };
+          })
+          .filter((entry): entry is RuntimeProfileEntry => Boolean(entry));
+        setProfileCatalog(
+          nextProfiles.length > 0
+            ? nextProfiles
+            : [{ selector: DEFAULT_TYPST_PROFILE, format: 'typst' }],
+        );
       } catch (error) {
         if (!active) return;
-        setProfiles(['typst/default']);
-        setSelectedProfile('typst/default');
+        setProfileCatalog([{ selector: DEFAULT_TYPST_PROFILE, format: 'typst' }]);
         const advice = buildErrorAdvice({
           t,
           context: 'profiles',
@@ -938,30 +1025,55 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
       return;
     }
 
-    const safeOutputName = ensurePdfFileName(outputFileName, `${slugify(projectName)}.pdf`);
-    const base = safeOutputName.replace(/\.pdf$/i, '');
-    const safeBase = slugify(base);
-    const typOutputPath = `${workspaceDir}/${safeBase}.typ`;
-    const pdfOutputPath = `${workspaceDir}/${safeBase}.pdf`;
-
     setLastError(null);
     setIsConverting(true);
-    setStatusMessage(t('studio.status.runningConvert'));
     let failedOutput: CommandOutput | undefined;
+    let exportPhase = false;
 
     try {
       if (simulateSlow) {
         await delay(600);
       }
 
+      if (convertTarget === 'packaged-folder') {
+        if (!exportWithDialog) {
+          setStatusMessage(t('studio.status.exportFolderComplete', { path: packOutDir }));
+          return;
+        }
+
+        exportPhase = true;
+        setStatusMessage(t('studio.status.exportingPackagedFolder'));
+        const suggestedFolderName = `${slugify(projectName || DEFAULT_PACKAGED_FOLDER_NAME)}-packed`;
+        const exportedFolderPath = await exportWorkspaceDirectory(packOutDir, suggestedFolderName);
+        if (!exportedFolderPath) {
+          setStatusMessage(t('studio.status.exportCancelled'));
+          return;
+        }
+        setStatusMessage(t('studio.status.exportFolderComplete', { path: exportedFolderPath }));
+        return;
+      }
+
+      const targetExtension = TARGET_EXTENSION_MAP[convertTarget];
+      const safeOutputName = ensureFileNameExtension(
+        outputFileName,
+        `${slugify(projectName)}.${targetExtension}`,
+        targetExtension,
+      );
+      const base = safeOutputName.replace(/\.[a-z0-9]+$/i, '');
+      const safeBase = slugify(base);
+      const outputPath = `${packOutDir}/${safeBase}.${targetExtension}`;
+      const typOutputPath = convertTarget === 'pdf' ? `${packOutDir}/${safeBase}.typ` : undefined;
+
+      setStatusMessage(t('studio.status.runningConvert'));
       const convertCwd = packOutDir;
       const convertInputPath = resolveCommandInputPath(convertCwd, packedDocumentPath);
       const args = buildConvertArgs({
         settings: desktopSettings,
         inputPath: convertInputPath,
-        profile: selectedProfile,
+        format: convertTarget,
+        profile: selectedProfile || undefined,
+        outputPath,
         typOutputPath,
-        pdfOutputPath,
         resourcePaths: [convertCwd],
       });
 
@@ -988,23 +1100,44 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
 
       await refreshWorkspaceFiles(
         workspaceDir,
-        (file) => file.extension === 'pdf' && normalizePath(file.path).endsWith(`/${safeBase}.pdf`),
+        (file) =>
+          file.extension === targetExtension
+          && normalizePath(file.path).endsWith(`/${safeBase}.${targetExtension}`),
       );
-      setStatusMessage(t('studio.status.convertComplete', { name: safeOutputName }));
+      if (!exportWithDialog) {
+        setStatusMessage(t('studio.status.convertCompleteAt', { name: safeOutputName, path: outputPath }));
+        return;
+      }
+
+      exportPhase = true;
+      setStatusMessage(t('studio.status.exportingFile'));
+      const exportedFilePath = await exportWorkspaceFile(outputPath, safeOutputName);
+      if (!exportedFilePath) {
+        setStatusMessage(t('studio.status.exportCancelled'));
+        return;
+      }
+      setStatusMessage(t('studio.status.exportComplete', { name: safeOutputName }));
     } catch (error) {
-      const advice = buildErrorAdvice({
-        t,
-        context: 'convert',
-        error,
-        output: failedOutput,
-        mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
-      });
-      setLastError(advice.message);
-      setStatusMessage(t('studio.status.convertFailed'));
+      if (failedOutput && !exportPhase) {
+        const advice = buildErrorAdvice({
+          t,
+          context: 'convert',
+          error,
+          output: failedOutput,
+          mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+        });
+        setLastError(advice.message);
+        setStatusMessage(t('studio.status.convertFailed'));
+      } else {
+        const message = error instanceof Error ? error.message : t('studio.rawErrors.exportFailed');
+        setLastError(message || t('studio.rawErrors.exportFailed'));
+        setStatusMessage(t('studio.status.exportFailed'));
+      }
     } finally {
       setIsConverting(false);
     }
   }, [
+    convertTarget,
     desktopSettings,
     ensureRuntimeReady,
     outputFileName,
@@ -1014,6 +1147,7 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     refreshWorkspaceFiles,
     runtimeMdshipPath,
     selectedProfile,
+    exportWithDialog,
     simulateSlow,
     t,
     workspaceDir,
@@ -1038,6 +1172,10 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     setResources([]);
     setMdContent('');
     setProjectName(t('studio.untitledProject'));
+    setConvertTarget('pdf');
+    setSelectedProfile(DEFAULT_TYPST_PROFILE);
+    setProfileCatalog([{ selector: DEFAULT_TYPST_PROFILE, format: 'typst' }]);
+    setExportWithDialog(false);
     setSelectedResultFile(null);
     setOutputFileName(t('studio.defaultOutputFileName'));
     setWorkspaceDir(null);
@@ -1062,9 +1200,11 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     projectFiles,
     selectedResultFile,
     bibFile,
+    convertTarget,
     selectedProfile,
     profiles,
     outputFileName,
+    exportWithDialog,
     simulateSlow,
     statusMessage,
     lastError,
@@ -1075,8 +1215,10 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     setSimulateSlow,
     setResources,
     setProjectName,
+    setConvertTarget,
     setSelectedProfile,
     setOutputFileName,
+    setExportWithDialog,
     setSelectedResultFile,
     setBibFile,
     setAssets,

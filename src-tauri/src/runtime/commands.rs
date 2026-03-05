@@ -376,3 +376,19 @@ pub fn pick_asset_folder() -> Result<Option<PickedAssetFolder>, String> {
         folder_name,
     }))
 }
+
+#[tauri::command]
+pub fn export_workspace_file(
+    path: String,
+    suggested_name: Option<String>,
+) -> Result<Option<String>, String> {
+    workspace::export_workspace_file(&path, suggested_name.as_deref())
+}
+
+#[tauri::command]
+pub fn export_workspace_directory(
+    path: String,
+    suggested_name: Option<String>,
+) -> Result<Option<String>, String> {
+    workspace::export_workspace_directory(&path, suggested_name.as_deref())
+}

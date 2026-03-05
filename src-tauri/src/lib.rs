@@ -21,6 +21,8 @@ pub fn run() {
             runtime::commands::read_workspace_file_base64,
             runtime::commands::pick_markdown_file,
             runtime::commands::pick_asset_folder,
+            runtime::commands::export_workspace_file,
+            runtime::commands::export_workspace_directory,
             runtime::commands::run_mdship_command,
         ])
         .run(tauri::generate_context!())
