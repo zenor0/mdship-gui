@@ -4,6 +4,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   theme: 'system',
   language: 'system',
   enableDebugPanel: false,
+  enableRuntimeCommandLogs: false,
   workspacePath: '~/Documents/MDShip/Workspace',
   keepHistory: true,
   historyRetentionCount: 10,

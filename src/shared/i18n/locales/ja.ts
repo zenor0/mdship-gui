@@ -61,6 +61,8 @@ const ja: ResourceLanguage = {
           developerDescription: '診断用の内部ツールを有効化します。',
           debugPanel: 'デバッグパネル',
           debugPanelDescription: 'スタジオ画面でデバッグ操作を表示します。',
+          runtimeCommandLogs: 'ランタイムコマンドログ',
+          runtimeCommandLogsDescription: 'mdship の実行コマンドと結果概要を console.log に出力します。',
           dangerZone: '危険領域',
           dangerZoneDescription: 'リセットすると設定は初期値に戻ります。',
           restoreDefaults: 'デフォルトに戻す',

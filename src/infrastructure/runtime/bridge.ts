@@ -14,6 +14,7 @@ export interface CommandRequest {
   mdshipPath?: string;
   args: string[];
   cwd?: string;
+  debugLogs?: boolean;
 }
 
 export interface CommandOutput {
@@ -79,6 +80,23 @@ export interface PickedAssetFolder {
 }
 
 const DESKTOP_ONLY_ERROR = 'is only available in Tauri runtime.';
+const MAX_RUNTIME_LOG_PREVIEW = 4000;
+
+const truncateForLog = (value: string): string =>
+  value.length > MAX_RUNTIME_LOG_PREVIEW
+    ? `${value.slice(0, MAX_RUNTIME_LOG_PREVIEW)}...(truncated)`
+    : value;
+
+const quoteShellArg = (value: string): string => {
+  if (!value) return "''";
+  if (/^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)) {
+    return value;
+  }
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+};
+
+const formatCommandLine = (binaryPath: string, args: string[]): string =>
+  [binaryPath, ...args].map((item) => quoteShellArg(item)).join(' ');
 
 const isDesktopRuntimeInternal = (): boolean => {
   if (typeof window === 'undefined') {
@@ -128,32 +146,71 @@ export const pickAssetFolder = async (): Promise<PickedAssetFolder | null> =>
   invokeDesktop<PickedAssetFolder | null>('pick_asset_folder', undefined, 'pickAssetFolder');
 
 export const runCommand = async (request: CommandRequest): Promise<CommandOutput> => {
-  const output = await invokeDesktop<CommandOutput>(
+  const resolvedBinaryPath = request.mdshipPath?.trim() || 'mdship';
+  const resolvedArgs = Array.isArray(request.args) ? [...request.args] : [];
+  const resolvedCwd = request.cwd?.trim() || null;
+  const debugLogs = request.debugLogs === true;
+  const requestedCommandLine = formatCommandLine(resolvedBinaryPath, resolvedArgs);
+  const startedAt = Date.now();
+
+  if (debugLogs) {
+    console.log('[mdship] run_mdship_command invoke', {
+      commandLine: requestedCommandLine,
+      binaryPath: resolvedBinaryPath,
+      args: resolvedArgs,
+      cwd: resolvedCwd,
+    });
+  }
+
+  const rawOutput = await invokeDesktop<CommandOutput>(
     'run_mdship_command',
     {
       request: {
         mdshipPath: request.mdshipPath?.trim() || null,
-        args: request.args,
-        cwd: request.cwd?.trim() || null,
+        args: resolvedArgs,
+        cwd: resolvedCwd,
       },
     },
     'runCommand',
   );
 
-  return {
-    ...output,
-    stdout: sanitizeTerminalOutput(output.stdout),
-    stderr: sanitizeTerminalOutput(output.stderr),
-    error: output.error
+  const output: CommandOutput = {
+    ...rawOutput,
+    stdout: sanitizeTerminalOutput(rawOutput.stdout),
+    stderr: sanitizeTerminalOutput(rawOutput.stderr),
+    error: rawOutput.error
       ? {
-          ...output.error,
-          message: sanitizeTerminalOutput(output.error.message),
-          suggestions: Array.isArray(output.error.suggestions)
-            ? output.error.suggestions.map((item) => sanitizeTerminalOutput(item))
+          ...rawOutput.error,
+          message: sanitizeTerminalOutput(rawOutput.error.message),
+          suggestions: Array.isArray(rawOutput.error.suggestions)
+            ? rawOutput.error.suggestions.map((item) => sanitizeTerminalOutput(item))
             : [],
         }
       : null,
   };
+
+  if (debugLogs) {
+    const effectiveBinaryPath = output.binaryPath || resolvedBinaryPath;
+    const effectiveArgs = output.args?.length ? output.args : resolvedArgs;
+    console.log('[mdship] run_mdship_command result', {
+      commandLine: formatCommandLine(effectiveBinaryPath, effectiveArgs),
+      ok: output.ok,
+      exitCode: output.exitCode,
+      elapsedMs: Date.now() - startedAt,
+      stdout: output.stdout ? truncateForLog(output.stdout) : null,
+      stderr: output.stderr ? truncateForLog(output.stderr) : null,
+      error: output.error
+        ? {
+            source: output.error.source,
+            code: output.error.code,
+            kind: output.error.kind || null,
+            message: output.error.message,
+          }
+        : null,
+    });
+  }
+
+  return output;
 };
 
 export const runJsonCommand = async <T>(

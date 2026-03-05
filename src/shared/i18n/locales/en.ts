@@ -61,6 +61,8 @@ const en: ResourceLanguage = {
           developerDescription: 'Enable internal tooling for diagnostics.',
           debugPanel: 'Debug Panel',
           debugPanelDescription: 'Show debug entry and controls in studio view.',
+          runtimeCommandLogs: 'Runtime Command Logs',
+          runtimeCommandLogsDescription: 'Print every mdship command line and execution summary to console.log.',
           dangerZone: 'Danger Zone',
           dangerZoneDescription: 'Resetting will revert all local configurations to their original state.',
           restoreDefaults: 'Restore Default Settings',

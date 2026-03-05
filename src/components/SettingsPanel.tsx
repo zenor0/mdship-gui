@@ -138,7 +138,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           }
         }
 
-        const resolvedPath = await resolveBinaryPath(configuredPath || undefined);
+        const resolvedPath = await resolveBinaryPath(
+          configuredPath || undefined,
+          localSettings.enableRuntimeCommandLogs,
+        );
         await executeCheck({
           mdshipPath: resolvedPath,
           autoResolveBinary: false,
@@ -350,6 +353,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     type="checkbox"
                     checked={localSettings.enableDebugPanel}
                     onChange={(e) => handleChange('enableDebugPanel', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-zinc-900 dark:peer-checked:bg-zinc-100"></div>
+                </label>
+              </div>
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3">
+                <div>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.general.runtimeCommandLogs')}</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.general.runtimeCommandLogsDescription')}</p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={localSettings.enableRuntimeCommandLogs}
+                    onChange={(e) => handleChange('enableRuntimeCommandLogs', e.target.checked)}
                     className="sr-only peer"
                   />
                   <div className="w-9 h-5 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-zinc-900 dark:peer-checked:bg-zinc-100"></div>

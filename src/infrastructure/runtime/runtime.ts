@@ -10,7 +10,7 @@ import {
 
 export type RuntimeSettings = Pick<
   DesktopSettings,
-  'mdshipPath' | 'cliConfigPath' | 'cliDebugMode' | 'cliLogLevel'
+  'mdshipPath' | 'cliConfigPath' | 'cliDebugMode' | 'cliLogLevel' | 'enableRuntimeCommandLogs'
 >;
 
 export interface RuntimeCheckDependency {
@@ -191,10 +191,25 @@ const mergeArgsWithGlobalFlags = (args: string[], globalArgs: string[]): string[
   ];
 };
 
-const probeBinaryCandidate = async (candidate: string): Promise<string> => {
+const quoteShellArg = (value: string): string => {
+  if (!value) return "''";
+  if (/^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)) {
+    return value;
+  }
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+};
+
+const formatCommandLine = (binaryPath: string, args: string[]): string =>
+  [binaryPath, ...args].map((item) => quoteShellArg(item)).join(' ');
+
+const probeBinaryCandidate = async (
+  candidate: string,
+  debugLogs: boolean,
+): Promise<string> => {
   const output = await runCommand({
     mdshipPath: candidate,
     args: ['check', '--help'],
+    debugLogs,
   });
   assertRuntimeCommandOk({
     context: 'probeBinary',
@@ -211,7 +226,10 @@ const probeBinaryCandidate = async (candidate: string): Promise<string> => {
   return normalizeCandidate(output.binaryPath) || candidate;
 };
 
-export const resolveBinaryPath = async (preferredPath?: string): Promise<string> => {
+export const resolveBinaryPath = async (
+  preferredPath?: string,
+  debugLogs = false,
+): Promise<string> => {
   if (!isDesktopRuntime()) {
     throw new Error('resolveBinaryPath is only available in Tauri runtime.');
   }
@@ -221,7 +239,7 @@ export const resolveBinaryPath = async (preferredPath?: string): Promise<string>
 
   for (const candidate of candidates) {
     try {
-      return await probeBinaryCandidate(candidate);
+      return await probeBinaryCandidate(candidate, debugLogs);
     } catch (error) {
       lastError = error;
     }
@@ -248,7 +266,7 @@ export const runRuntimeCommand = async ({
 
   const preferredPath = normalizeCandidate(mdshipPath) || normalizeCandidate(settings.mdshipPath) || undefined;
   const resolvedMdshipPath = autoResolveBinary
-    ? await resolveBinaryPath(preferredPath)
+    ? await resolveBinaryPath(preferredPath, settings.enableRuntimeCommandLogs)
     : (preferredPath || 'mdship');
 
   const globalArgs = buildGlobalArgs(settings);
@@ -260,10 +278,15 @@ export const runRuntimeCommand = async ({
     mdshipPath: resolvedMdshipPath,
     args: finalArgs,
     cwd,
+    debugLogs: settings.enableRuntimeCommandLogs,
   });
 
   if (!output.ok) {
     console.log('[mdship] command failed', {
+      commandLine: formatCommandLine(
+        output.binaryPath || resolvedMdshipPath,
+        output.args?.length ? output.args : finalArgs,
+      ),
       binaryPath: output.binaryPath || resolvedMdshipPath,
       args: output.args,
       cwd: cwd || null,

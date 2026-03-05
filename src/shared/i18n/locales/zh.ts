@@ -61,6 +61,8 @@ const zh: ResourceLanguage = {
           developerDescription: '启用内部诊断工具。',
           debugPanel: '调试面板',
           debugPanelDescription: '在工作区中显示调试入口和控制项。',
+          runtimeCommandLogs: '运行时命令日志',
+          runtimeCommandLogsDescription: '在 console.log 中打印每次 mdship 调用的命令行及执行摘要。',
           dangerZone: '危险区域',
           dangerZoneDescription: '重置会将本地配置恢复为默认值。',
           restoreDefaults: '恢复默认设置',

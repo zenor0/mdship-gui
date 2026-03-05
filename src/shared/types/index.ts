@@ -43,6 +43,7 @@ export interface DesktopSettings {
   theme: ThemeOption;
   language: LanguageOption;
   enableDebugPanel: boolean;
+  enableRuntimeCommandLogs: boolean;
   
   // Storage
   workspacePath: string;
