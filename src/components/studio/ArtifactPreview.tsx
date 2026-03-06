@@ -21,8 +21,9 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'svg', 'gif', 'webp', 'bmp']);
+const DOCX_EXTENSIONS = new Set(['docx']);
 
-type PreviewKind = 'none' | 'text' | 'image' | 'pdf' | 'unknown';
+type PreviewKind = 'none' | 'text' | 'image' | 'pdf' | 'docx' | 'unknown';
 
 interface ArtifactPreviewProps {
   file: ProjectFile | null;
@@ -46,6 +47,7 @@ const toAbsolutePath = (workspaceDir: string, relativePath: string): string => {
 const inferPreviewKind = (file: ProjectFile | null, extension: string): PreviewKind => {
   if (!file || file.type !== 'file') return 'none';
   if (extension === 'pdf') return 'pdf';
+  if (DOCX_EXTENSIONS.has(extension)) return 'docx';
   if (IMAGE_EXTENSIONS.has(extension)) return 'image';
   if (TEXT_EXTENSIONS.has(extension) || typeof file.content === 'string') return 'text';
   return 'unknown';
@@ -70,6 +72,16 @@ const formatJsonSafely = (value: string): string => {
   }
 };
 
+const base64ToArrayBuffer = (base64Payload: string): ArrayBuffer => {
+  const cleaned = base64Payload.trim();
+  const binary = atob(cleaned);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer;
+};
+
 export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspaceDir }) => {
   const { t } = useTranslation();
   const extension = useMemo(() => normalizeExtension(file), [file]);
@@ -77,6 +89,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
 
   const [textContent, setTextContent] = useState<string | null>(null);
   const [binaryDataUrl, setBinaryDataUrl] = useState<string | null>(null);
+  const [docxHtml, setDocxHtml] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,12 +99,14 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     const loadPreview = async () => {
       setTextContent(null);
       setBinaryDataUrl(null);
+      setDocxHtml(null);
       setError(null);
       setIsLoading(false);
 
       if (!file || file.type !== 'file') return;
 
       const needsWorkspacePath = kind === 'pdf'
+        || kind === 'docx'
         || kind === 'image'
         || (kind === 'text' && typeof file.content !== 'string');
       if (needsWorkspacePath && !workspaceDir) {
@@ -135,6 +150,36 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           if (!isCancelled) {
             const mimeType = getMimeType(extension, kind);
             setBinaryDataUrl(`data:${mimeType};base64,${base64Payload}`);
+          }
+        } catch (loadError) {
+          if (!isCancelled) {
+            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'));
+          }
+        } finally {
+          if (!isCancelled) {
+            setIsLoading(false);
+          }
+        }
+      }
+
+      if (kind === 'docx') {
+        if (!absolutePath) return;
+
+        setIsLoading(true);
+        try {
+          const base64Payload = await readWorkspaceFileBase64(absolutePath);
+          const arrayBuffer = base64ToArrayBuffer(base64Payload);
+          const mammothModule = await import('mammoth');
+          const convertToHtml = (
+            (mammothModule as { convertToHtml?: unknown }).convertToHtml
+            || (mammothModule as { default?: { convertToHtml?: unknown } }).default?.convertToHtml
+          );
+          if (typeof convertToHtml !== 'function') {
+            throw new Error('DOCX preview engine is unavailable.');
+          }
+          const result = await convertToHtml({ arrayBuffer });
+          if (!isCancelled) {
+            setDocxHtml(result.value || '');
           }
         } catch (loadError) {
           if (!isCancelled) {
@@ -238,6 +283,25 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
         <pre className="flex-1 p-6 font-mono text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words overflow-auto leading-relaxed">
           {resolvedText || t('artifactPreview.emptyFile')}
         </pre>
+      </div>
+    );
+  }
+
+  if (kind === 'docx' && docxHtml) {
+    return (
+      <div className="h-full flex flex-col bg-white dark:bg-zinc-900">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+          <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{file.path}</span>
+          <span className="text-[10px] font-semibold tracking-wide uppercase text-zinc-400 dark:text-zinc-500">
+            DOCX
+          </span>
+        </div>
+        <div className="flex-1 overflow-auto p-6">
+          <article
+            className="max-w-none text-sm leading-relaxed text-zinc-700 dark:text-zinc-200 [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:mb-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mb-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mb-2 [&_p]:mb-3 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-zinc-200 dark:[&_td]:border-zinc-700 [&_td]:p-2 [&_th]:border [&_th]:border-zinc-200 dark:[&_th]:border-zinc-700 [&_th]:p-2 [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 dark:[&_blockquote]:border-zinc-700 [&_blockquote]:pl-3 [&_blockquote]:italic"
+            dangerouslySetInnerHTML={{ __html: docxHtml }}
+          />
+        </div>
       </div>
     );
   }
