@@ -81,7 +81,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   return (
     <div className="h-12 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-4 bg-white dark:bg-zinc-950 shrink-0">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 min-w-0">
         <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
           <Box className="w-4 h-4" />
         </div>
@@ -141,7 +141,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             )}
           </Button>
         ) : (
-          <div className="grid h-8 grid-cols-[2rem_minmax(0,16rem)] items-center gap-2">
+          <div className="grid h-9 grid-cols-[2.25rem_minmax(0,16rem)] items-center gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -159,21 +159,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   <Button
                     size="sm"
                     disabled={isConverting}
-                    className={`h-full w-full justify-between px-3 border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 shadow-sm ${
+                    className={`h-full w-full items-center justify-between px-3 border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 shadow-sm ${
                       isConvertMenuOpen
                         ? 'rounded-b-none border-b-transparent shadow-none ring-2 ring-indigo-500/20'
                         : 'rounded-md'
                     }`}
                   >
-                    <span className="flex flex-col items-start leading-tight">
-                      <span className="text-[10px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                    <span className="flex min-w-0 items-center gap-2 leading-none">
+                      <span className="shrink-0 text-[10px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         {isConverting ? t('toolbar.converting') : t('toolbar.convert')}
                       </span>
-                      <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate max-w-[13rem]">
+                      <span className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">
                         {currentTargetLabel}
                       </span>
                     </span>
-                    <ChevronDown className={`w-3 h-3 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`w-3 h-3 shrink-0 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" sideOffset={0} className="w-64 rounded-t-none border-t-0 p-4 shadow-lg">
