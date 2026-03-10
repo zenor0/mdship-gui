@@ -1,10 +1,11 @@
-import React from 'react';
-import { Settings2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { FolderOpen, Settings2, Terminal, X } from 'lucide-react';
 import { ViewMode } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../Button';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Switch } from '../ui/switch';
+import { getAppLogDir, isDesktopRuntime, openMainDevtools, revealAppLogDir } from '../../infrastructure/runtime';
 
 interface DebugPanelProps {
   isDebugOpen: boolean;
@@ -32,6 +33,65 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
   setMainFile
 }) => {
   const { t } = useTranslation();
+  const desktopRuntime = isDesktopRuntime();
+  const [appLogDir, setAppLogDir] = useState('');
+  const [toolingMessage, setToolingMessage] = useState<string | null>(null);
+  const [toolingError, setToolingError] = useState<string | null>(null);
+  const [isOpeningDevtools, setIsOpeningDevtools] = useState(false);
+  const [isOpeningLogDir, setIsOpeningLogDir] = useState(false);
+
+  useEffect(() => {
+    if (!desktopRuntime || !isDebugOpen) return;
+
+    let active = true;
+    void getAppLogDir()
+      .then((path) => {
+        if (!active) return;
+        setAppLogDir(path);
+      })
+      .catch((error) => {
+        if (!active) return;
+        const message = error instanceof Error ? error.message : String(error);
+        setToolingError(message || t('debug.logPathLoadFailed'));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [desktopRuntime, isDebugOpen, t]);
+
+  const handleOpenDevtools = async () => {
+    setIsOpeningDevtools(true);
+    setToolingMessage(null);
+    setToolingError(null);
+
+    try {
+      await openMainDevtools();
+      setToolingMessage(t('debug.devtoolsOpened'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setToolingError(message || t('debug.devtoolsUnavailable'));
+    } finally {
+      setIsOpeningDevtools(false);
+    }
+  };
+
+  const handleOpenLogDir = async () => {
+    setIsOpeningLogDir(true);
+    setToolingMessage(null);
+    setToolingError(null);
+
+    try {
+      const path = await revealAppLogDir();
+      setAppLogDir(path);
+      setToolingMessage(t('debug.logsOpened'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setToolingError(message || t('debug.logPathLoadFailed'));
+    } finally {
+      setIsOpeningLogDir(false);
+    }
+  };
 
   return (
     <Popover open={isDebugOpen} onOpenChange={setIsDebugOpen}>
@@ -55,6 +115,56 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
         </div>
 
         <div className="space-y-3">
+          <div className="space-y-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-zinc-600 dark:text-zinc-400">{t('debug.devtools')}</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleOpenDevtools()}
+                className="h-7 gap-1.5 px-2 text-[10px]"
+                isLoading={isOpeningDevtools}
+                disabled={!desktopRuntime}
+              >
+                {!isOpeningDevtools && <Terminal className="w-3 h-3" />}
+                {t('debug.open')}
+              </Button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-zinc-600 dark:text-zinc-400">{t('debug.logs')}</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleOpenLogDir()}
+                className="h-7 gap-1.5 px-2 text-[10px]"
+                isLoading={isOpeningLogDir}
+                disabled={!desktopRuntime}
+              >
+                {!isOpeningLogDir && <FolderOpen className="w-3 h-3" />}
+                {t('debug.open')}
+              </Button>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-[10px] text-zinc-400">{t('debug.logPath')}</p>
+              <p className="rounded-md bg-white px-2 py-1 font-mono text-[10px] leading-relaxed text-zinc-500 break-all dark:bg-zinc-950 dark:text-zinc-400">
+                {desktopRuntime ? (appLogDir || t('debug.loading')) : t('debug.desktopOnly')}
+              </p>
+            </div>
+
+            <p className="text-[10px] leading-relaxed text-zinc-400 dark:text-zinc-500">
+              {t('debug.debugBuildHint')}
+            </p>
+
+            {toolingMessage && !toolingError && (
+              <p className="text-[10px] text-emerald-600 dark:text-emerald-400">{toolingMessage}</p>
+            )}
+            {toolingError && (
+              <p className="text-[10px] text-amber-600 dark:text-amber-400">{toolingError}</p>
+            )}
+          </div>
+
           <div className="flex items-center justify-between">
             <span className="text-xs text-zinc-600 dark:text-zinc-400">{t('debug.viewMode')}</span>
             <Button

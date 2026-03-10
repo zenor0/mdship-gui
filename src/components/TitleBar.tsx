@@ -5,12 +5,18 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 
 interface TitleBarProps {
+  onNavigateHome: () => void;
   onOpenSettings: () => void;
   onToggleHistory: () => void;
   isHistoryOpen: boolean;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ onOpenSettings, onToggleHistory, isHistoryOpen }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({
+  onNavigateHome,
+  onOpenSettings,
+  onToggleHistory,
+  isHistoryOpen,
+}) => {
   const { t } = useTranslation();
   const tauriWindow = useMemo<TauriWindow | null>(() => {
     try {
@@ -114,12 +120,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenSettings, onToggleHist
     >
       {/* Left: Branding & Controls */}
       <div className="px-4 flex items-center gap-4 h-full" data-window-control="true">
-        <div className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100">
+        <button
+          type="button"
+          onClick={onNavigateHome}
+          className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100 rounded-md px-1.5 h-6 -ml-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+          title={t('titleBar.home')}
+        >
           <div className="w-5 h-5 bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 rounded flex items-center justify-center">
             <Package className="w-3 h-3" />
           </div>
           <span className="text-xs font-bold tracking-tight">{t('common.appName')}</span>
-        </div>
+        </button>
 
         <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 mx-1"></div>
 

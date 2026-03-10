@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { FileType, Image, File as FileIcon, X, Plus, Folder, FolderOpen } from 'lucide-react';
 import { AssetSelectionInput, FileAsset } from '../shared/types';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +37,8 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   const mainInputRef = useRef<HTMLInputElement>(null);
   const assetInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const [isMainDragging, setIsMainDragging] = useState(false);
+  const [isAssetDragging, setIsAssetDragging] = useState(false);
   const resolvedTitle = title || t('uploadZone.defaultTitle');
 
   const normalizeFolderRelativePath = (value: string): string | undefined => {
@@ -49,7 +51,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
     return segments.slice(1).join('/');
   };
 
-  const mapFiles = (files: FileList, kind: 'file' | 'folder'): AssetSelectionInput[] =>
+  const mapFiles = (files: Iterable<File>, kind: 'file' | 'folder'): AssetSelectionInput[] =>
     Array.from(files).map((file) => ({
       file,
       kind,
@@ -58,6 +60,11 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           ? (normalizeFolderRelativePath(file.webkitRelativePath) || file.name)
           : undefined,
     }));
+
+  const getDroppedFiles = (event: React.DragEvent<HTMLElement>): File[] =>
+    Array.from(event.dataTransfer.files || []);
+
+  const isMarkdownFile = (file: File): boolean => /\.(md|markdown)$/i.test(file.name);
 
   const handleMainChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -74,6 +81,55 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   const handleFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       onAssetsSelect(mapFiles(e.target.files, 'folder'));
+    }
+  };
+
+  const handleMainDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (disabled) return;
+    event.dataTransfer.dropEffect = 'copy';
+    setIsMainDragging(true);
+  };
+
+  const handleMainDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (event.currentTarget === event.target) {
+      setIsMainDragging(false);
+    }
+  };
+
+  const handleMainDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (disabled) return;
+    setIsMainDragging(false);
+
+    const droppedFiles = getDroppedFiles(event);
+    const markdownFile = droppedFiles.find(isMarkdownFile);
+    if (markdownFile) {
+      onMainFileSelect(markdownFile);
+    }
+  };
+
+  const handleAssetDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (disabled) return;
+    event.dataTransfer.dropEffect = 'copy';
+    setIsAssetDragging(true);
+  };
+
+  const handleAssetDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (event.currentTarget === event.target) {
+      setIsAssetDragging(false);
+    }
+  };
+
+  const handleAssetDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (disabled) return;
+    setIsAssetDragging(false);
+
+    const droppedFiles = getDroppedFiles(event).filter((file) => !isMarkdownFile(file));
+    if (droppedFiles.length > 0) {
+      onAssetsSelect(mapFiles(droppedFiles, 'file'));
     }
   };
 
@@ -124,11 +180,18 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         <div 
           className={`
             relative border-2 border-dashed rounded-xl p-8 transition-all duration-200 ease-in-out text-center cursor-pointer group
-            ${mainFile 
-               ? 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50' 
-               : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800/30'}
+            ${
+              isMainDragging
+                ? 'border-zinc-500 dark:border-zinc-400 bg-zinc-100 dark:bg-zinc-800/70'
+                : mainFile
+                  ? 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50'
+                  : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800/30'
+            }
           `}
           onClick={openMainPicker}
+          onDragOver={handleMainDragOver}
+          onDragLeave={handleMainDragLeave}
+          onDrop={handleMainDrop}
         >
           <input 
             type="file" 
@@ -226,13 +289,29 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           {assets.length === 0 ? (
             <div 
               onClick={openFilePicker}
-              className="flex flex-col items-center justify-center p-6 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800/30 cursor-pointer transition-colors"
+              onDragOver={handleAssetDragOver}
+              onDragLeave={handleAssetDragLeave}
+              onDrop={handleAssetDrop}
+              className={`flex flex-col items-center justify-center p-6 border rounded-lg bg-white dark:bg-zinc-900 cursor-pointer transition-colors ${
+                isAssetDragging
+                  ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-50 dark:bg-zinc-800/60'
+                  : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/30'
+              }`}
             >
               <Folder className="h-5 w-5 text-zinc-400 dark:text-zinc-600 mb-2" />
               <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('uploadZone.emptyAssets')}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
+            <div
+              onDragOver={handleAssetDragOver}
+              onDragLeave={handleAssetDragLeave}
+              onDrop={handleAssetDrop}
+              className={`grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar rounded-lg border ${
+                isAssetDragging
+                  ? 'border-zinc-300 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/30 p-2'
+                  : 'border-transparent'
+              }`}
+            >
               {assets.map((asset) => (
                 <div key={asset.id} className="flex items-center p-2 rounded-md border border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm group">
                    <div className="h-8 w-8 bg-zinc-100 dark:bg-zinc-800 rounded flex items-center justify-center mr-3 flex-shrink-0">

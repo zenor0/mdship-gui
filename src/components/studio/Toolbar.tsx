@@ -141,25 +141,25 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             )}
           </Button>
         ) : (
-          <div className="flex items-center gap-2 relative">
+          <div className="grid h-8 grid-cols-[2rem_minmax(0,16rem)] items-center gap-2">
             <Button
               size="sm"
               variant="outline"
               onClick={() => handleViewSwitch('edit')}
               disabled={isPacking}
-              className="h-9 w-9 p-0 !px-0 !py-0 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
+              className="h-full w-full p-0 !px-0 !py-0 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300"
               title={t('toolbar.backConfigure')}
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4" />
             </Button>
 
-            <div className="relative">
+            <div className="relative h-full">
               <DropdownMenu open={isConvertMenuOpen} onOpenChange={setIsConvertMenuOpen}>
                 <DropdownMenuTrigger asChild>
                   <Button
                     size="sm"
                     disabled={isConverting}
-                    className={`h-9 w-64 justify-between px-3 border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 shadow-sm ${
+                    className={`h-full w-full justify-between px-3 border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 shadow-sm ${
                       isConvertMenuOpen
                         ? 'rounded-b-none border-b-transparent shadow-none ring-2 ring-indigo-500/20'
                         : 'rounded-md'

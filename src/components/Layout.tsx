@@ -7,19 +7,27 @@ import { Button } from './Button';
 
 interface LayoutProps {
   children: React.ReactNode;
+  onNavigateHome: () => void;
   onOpenSettings: () => void;
   isHistoryOpen: boolean;
   onToggleHistory: () => void;
 }
 
-export const Layout: React.FC<LayoutProps> = ({ children, onOpenSettings, isHistoryOpen, onToggleHistory }) => {
+export const Layout: React.FC<LayoutProps> = ({
+  children,
+  onNavigateHome,
+  onOpenSettings,
+  isHistoryOpen,
+  onToggleHistory,
+}) => {
   const { t } = useTranslation();
   const historyItems = [1, 2, 3, 4, 5];
 
   return (
-    <div className="h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden font-sans transition-colors duration-200 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-2xl">
+    <div className="h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden font-sans transition-colors duration-200 border border-zinc-200/80 dark:border-zinc-800 shadow-2xl">
       
       <TitleBar 
+        onNavigateHome={onNavigateHome}
         onOpenSettings={onOpenSettings} 
         onToggleHistory={onToggleHistory}
         isHistoryOpen={isHistoryOpen}

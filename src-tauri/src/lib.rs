@@ -3,22 +3,27 @@ mod runtime;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .setup(|app| {
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
-            Ok(())
-        })
+        .plugin(
+            tauri_plugin_log::Builder::default()
+                .clear_targets()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("mdship-gui".to_string()),
+                    }),
+                ])
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             runtime::commands::detect_mdship_binaries,
             runtime::commands::create_mdship_workspace,
             runtime::commands::list_workspace_files,
             runtime::commands::read_workspace_text_file,
             runtime::commands::read_workspace_file_base64,
+            runtime::commands::open_main_devtools,
+            runtime::commands::get_app_log_dir,
+            runtime::commands::reveal_app_log_dir,
             runtime::commands::pick_markdown_file,
             runtime::commands::pick_asset_folder,
             runtime::commands::export_workspace_file,

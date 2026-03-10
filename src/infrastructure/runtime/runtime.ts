@@ -104,10 +104,28 @@ const BINARY_HINTS = [
   'package and convert markdown deliverables',
 ];
 const MAX_LOG_TEXT_LENGTH = 4000;
+const DEFAULT_BINARY_CACHE_KEY = '__default__';
+
+const resolvedBinaryCache = new Map<string, string>();
+const resolvedBinaryProbePromises = new Map<string, Promise<string>>();
 
 const normalizeCandidate = (value?: string | null): string | null => {
   const trimmed = (value || '').trim();
   return trimmed ? trimmed : null;
+};
+
+const getBinaryCacheKey = (preferredPath?: string): string =>
+  normalizeCandidate(preferredPath)?.toLowerCase() || DEFAULT_BINARY_CACHE_KEY;
+
+const rememberResolvedBinary = (cacheKey: string, resolvedBinaryPath: string): string => {
+  resolvedBinaryCache.set(cacheKey, resolvedBinaryPath);
+  resolvedBinaryCache.set(getBinaryCacheKey(resolvedBinaryPath), resolvedBinaryPath);
+  return resolvedBinaryPath;
+};
+
+export const clearResolvedBinaryCache = (): void => {
+  resolvedBinaryCache.clear();
+  resolvedBinaryProbePromises.clear();
 };
 
 const pushUnique = (collection: string[], value?: string | null) => {
@@ -234,22 +252,44 @@ export const resolveBinaryPath = async (
     throw new Error('resolveBinaryPath is only available in Tauri runtime.');
   }
 
-  const candidates = await collectBinaryCandidates(preferredPath);
-  let lastError: unknown = null;
+  const cacheKey = getBinaryCacheKey(preferredPath);
+  const cachedBinaryPath = resolvedBinaryCache.get(cacheKey);
+  if (cachedBinaryPath) {
+    return cachedBinaryPath;
+  }
 
-  for (const candidate of candidates) {
-    try {
-      return await probeBinaryCandidate(candidate, debugLogs);
-    } catch (error) {
-      lastError = error;
+  const inFlightProbe = resolvedBinaryProbePromises.get(cacheKey);
+  if (inFlightProbe) {
+    return inFlightProbe;
+  }
+
+  const probePromise = (async () => {
+    const candidates = await collectBinaryCandidates(preferredPath);
+    let lastError: unknown = null;
+
+    for (const candidate of candidates) {
+      try {
+        const resolvedBinaryPath = await probeBinaryCandidate(candidate, debugLogs);
+        return rememberResolvedBinary(cacheKey, resolvedBinaryPath);
+      } catch (error) {
+        lastError = error;
+      }
     }
-  }
 
-  if (lastError) {
-    throw lastError;
-  }
+    if (lastError) {
+      throw lastError;
+    }
 
-  throw new Error('No mdship binary candidate found.');
+    throw new Error('No mdship binary candidate found.');
+  })();
+
+  resolvedBinaryProbePromises.set(cacheKey, probePromise);
+
+  try {
+    return await probePromise;
+  } finally {
+    resolvedBinaryProbePromises.delete(cacheKey);
+  }
 };
 
 export const runRuntimeCommand = async ({

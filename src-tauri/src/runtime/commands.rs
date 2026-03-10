@@ -1,7 +1,12 @@
 use serde_json::{json, Value};
 use std::fs;
 use std::io::ErrorKind;
+use std::path::Path;
 use std::process::Command;
+use tauri::{AppHandle, Manager};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 
 use crate::runtime::binary;
 use crate::runtime::types::{
@@ -12,6 +17,9 @@ use crate::runtime::workspace;
 
 const ALLOWED_SUBCOMMANDS: &[&str] = &["check", "profiles", "pack", "convert", "ship"];
 const CLI_ERROR_JSON_PREFIX: &str = "MDSHIP_ERROR_JSON:";
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 fn build_bridge_error(
     code: &str,
@@ -185,8 +193,79 @@ fn parse_cli_structured_error_object(value: &Value) -> Option<MdshipStructuredEr
     })
 }
 
-#[tauri::command]
-pub fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput {
+fn configure_mdship_command(command: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+fn format_command_line(binary_path: &str, args: &[String]) -> String {
+    fn quote_shell_arg(value: &str) -> String {
+        if value.is_empty() {
+            return "''".to_string();
+        }
+        if value
+            .chars()
+            .all(|character| matches!(character, 'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '.' | '/' | '\\' | ':' | '@' | '%' | '+' | '=' | ',' | '-'))
+        {
+            return value.to_string();
+        }
+        format!("'{}'", value.replace('\'', "'\\''"))
+    }
+
+    std::iter::once(binary_path.to_string())
+        .chain(args.iter().cloned())
+        .map(|item| quote_shell_arg(&item))
+        .collect::<Vec<String>>()
+        .join(" ")
+}
+
+fn ensure_app_log_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let path = app
+        .path()
+        .app_log_dir()
+        .map_err(|err| format!("failed to resolve app log directory: {err}"))?;
+    fs::create_dir_all(&path).map_err(|err| {
+        format!(
+            "failed to create app log directory {}: {err}",
+            path.display()
+        )
+    })?;
+    Ok(path)
+}
+
+fn reveal_path_in_system_file_manager(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = Command::new("explorer");
+        command.arg(path);
+        command
+    };
+
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg(path);
+        command
+    };
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(path);
+        command
+    };
+
+    command
+        .spawn()
+        .map_err(|err| format!("failed to open {}: {err}", path.display()))?;
+
+    Ok(())
+}
+
+fn run_mdship_command_blocking(request: MdshipCommandRequest) -> MdshipCommandOutput {
+    let debug_logs = request.debug_logs;
     let requested_binary_path = request
         .mdship_path
         .as_deref()
@@ -228,6 +307,7 @@ pub fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput 
 
     let binary_path = binary::resolve_binary_path(request.mdship_path.as_deref());
     let mut command = Command::new(&binary_path);
+    configure_mdship_command(&mut command);
     command.args(&request.args);
     command.env("NO_COLOR", "1");
     command.env("CLICOLOR", "0");
@@ -241,6 +321,18 @@ pub fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput 
         .filter(|value| !value.is_empty())
     {
         command.current_dir(cwd);
+    }
+
+    if debug_logs {
+        let command_line = format_command_line(&binary_path.display().to_string(), &request.args);
+        let cwd_suffix = request
+            .cwd
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| format!(" (cwd: {value})"))
+            .unwrap_or_default();
+        log::info!(target: "mdship.runtime", "running command: {command_line}{cwd_suffix}");
     }
 
     let output = match command.output() {
@@ -277,6 +369,9 @@ pub fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput 
     let exit_code = output.status.code();
     let ok = output.status.success();
 
+    let stdout_preview = first_non_empty_line(&stdout).unwrap_or_else(|| "-".to_string());
+    let stderr_preview = first_non_empty_line(&stderr).unwrap_or_else(|| "-".to_string());
+
     let error = if ok {
         None
     } else {
@@ -293,6 +388,20 @@ pub fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput 
         })
     };
 
+    if debug_logs || !ok {
+        if ok {
+            log::info!(
+                target: "mdship.runtime",
+                "command finished ok (exit_code={exit_code:?}, stdout={stdout_preview}, stderr={stderr_preview})"
+            );
+        } else {
+            log::warn!(
+                target: "mdship.runtime",
+                "command failed (exit_code={exit_code:?}, stdout={stdout_preview}, stderr={stderr_preview})"
+            );
+        }
+    }
+
     MdshipCommandOutput {
         ok,
         exit_code,
@@ -302,6 +411,65 @@ pub fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput 
         args: request.args,
         error,
     }
+}
+
+#[tauri::command]
+pub async fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput {
+    let requested_binary_path = request
+        .mdship_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("mdship")
+        .to_string();
+    let requested_args = request.args.clone();
+
+    match tauri::async_runtime::spawn_blocking(move || run_mdship_command_blocking(request)).await {
+        Ok(output) => output,
+        Err(err) => {
+            let message = format!("mdship command task failed: {err}");
+            let error = build_bridge_error(
+                "BRIDGE_TASK_JOIN_FAILED",
+                None,
+                message.clone(),
+                Some(json!({
+                    "joinError": err.to_string(),
+                })),
+            );
+            make_failed_output(requested_binary_path, requested_args, message, error)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn open_main_devtools(app: AppHandle) -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    {
+        let window = app
+            .get_webview_window("main")
+            .ok_or_else(|| "main window is not available".to_string())?;
+        window.open_devtools();
+        return Ok(());
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = app;
+        Err("Devtools are only available in debug builds. Use `pnpm tauri build --debug` or `pnpm tauri:dev`.".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn get_app_log_dir(app: AppHandle) -> Result<String, String> {
+    let path = ensure_app_log_dir(&app)?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+pub fn reveal_app_log_dir(app: AppHandle) -> Result<String, String> {
+    let path = ensure_app_log_dir(&app)?;
+    reveal_path_in_system_file_manager(&path)?;
+    Ok(path.display().to_string())
 }
 
 #[tauri::command]

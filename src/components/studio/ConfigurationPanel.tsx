@@ -44,6 +44,11 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
   showLoading
 }) => {
   const { t } = useTranslation();
+  const getResourceFileName = (value: string): string => {
+    const normalized = value.replace(/\\/g, '/');
+    const parts = normalized.split('/').filter(Boolean);
+    return parts[parts.length - 1] || value;
+  };
 
   return (
     <div 
@@ -153,10 +158,19 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                     <div className="flex items-start gap-3">
                       <div className={`mt-1 w-2 h-2 rounded-full shrink-0 ${res.isMissing && !res.ignored ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]' : res.ignored ? 'bg-zinc-400' : 'bg-emerald-500'}`} />
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate font-mono" title={res.path}>
+                        <p
+                          className="text-xs font-medium text-zinc-700 dark:text-zinc-300 truncate"
+                          title={res.path}
+                        >
+                          {getResourceFileName(res.path)}
+                        </p>
+                        <p
+                          className="mt-1 text-[10px] font-mono text-zinc-400 dark:text-zinc-500 truncate"
+                          title={res.path}
+                        >
                           {res.path}
                         </p>
-                        <div className="flex items-center gap-2 mt-1.5 min-h-6">
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5 min-h-6">
                           <span className="text-[10px] text-zinc-400">
                             {t('configuration.line', { count: res.lineIndex >= 0 ? res.lineIndex + 1 : '-' })}
                           </span>

@@ -14,6 +14,7 @@ import {
   buildConvertArgs,
   buildErrorAdvice,
   buildPackArgs,
+  clearResolvedBinaryCache,
   CommandOutput,
   createWorkspace,
   exportWorkspaceDirectory,
@@ -53,6 +54,8 @@ interface PreparedPackRunContext {
 
 interface MarkdownResourceHint {
   path: string;
+  comparablePath: string;
+  segments: string[];
   lineIndex: number;
   matchText: string;
 }
@@ -175,6 +178,12 @@ const replaceFileNameExtension = (value: string, extension: string, fallbackBase
 
 const normalizePath = (value: string): string => value.replace(/\\/g, '/').trim();
 
+const toPathSegments = (value: string): string[] =>
+  normalizePath(value)
+    .split('/')
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+
 const dedupePaths = (paths: string[]): string[] => {
   const seen = new Set<string>();
   const output: string[] = [];
@@ -199,25 +208,77 @@ const baseName = (value: string): string => {
 const toComparablePath = (value: string): string =>
   normalizePath(value).replace(/^\.?\//, '').replace(/^\/+/, '');
 
+const isExternalResourcePath = (value: string): boolean =>
+  /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-z]:\//i.test(value);
+
+const extractMarkdownDestination = (value: string): string => {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+
+  if (trimmed.startsWith('<')) {
+    const closingIndex = trimmed.indexOf('>');
+    if (closingIndex > 0) {
+      return trimmed.slice(1, closingIndex).trim();
+    }
+  }
+
+  const titleSeparatorIndex = trimmed.search(/\s+(?=(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$)/);
+  if (titleSeparatorIndex >= 0) {
+    return trimmed.slice(0, titleSeparatorIndex).trim();
+  }
+
+  return trimmed;
+};
+
+const normalizeResourceReference = (value: string): string => {
+  const trimmed = extractMarkdownDestination(value).trim();
+  if (!trimmed) return '';
+
+  const normalized = normalizePath(trimmed)
+    .replace(/[?#].*$/, '')
+    .replace(/^<+|>+$/g, '')
+    .trim();
+  if (!normalized || isExternalResourcePath(normalized)) {
+    return '';
+  }
+  return normalized;
+};
+
 const buildMarkdownResourceHints = (content: string): {
+  all: MarkdownResourceHint[];
   byComparable: Map<string, MarkdownResourceHint>;
-  byBaseName: Map<string, MarkdownResourceHint>;
+  byBaseName: Map<string, MarkdownResourceHint[]>;
 } => {
   const mdImageRegex = /!\[.*?\]\((.*?)\)/g;
   const htmlImageRegex = /<img.*?src=["'](.*?)["']/g;
+  const all: MarkdownResourceHint[] = [];
   const byComparable = new Map<string, MarkdownResourceHint>();
-  const byBaseName = new Map<string, MarkdownResourceHint>();
+  const byBaseName = new Map<string, MarkdownResourceHint[]>();
 
   const registerHint = (rawPath: string, lineIndex: number, matchText: string) => {
-    const path = normalizePath(rawPath);
+    const path = normalizeResourceReference(rawPath);
     if (!path) return;
-    const comparableKey = toComparablePath(path).toLowerCase();
+    const comparablePath = toComparablePath(path);
+    const comparableKey = comparablePath.toLowerCase();
+    const hint: MarkdownResourceHint = {
+      path,
+      comparablePath,
+      segments: toPathSegments(comparablePath),
+      lineIndex,
+      matchText,
+    };
+
+    all.push(hint);
+
     if (comparableKey && !byComparable.has(comparableKey)) {
-      byComparable.set(comparableKey, { path, lineIndex, matchText });
+      byComparable.set(comparableKey, hint);
     }
+
     const fileName = baseName(path).toLowerCase();
-    if (fileName && !byBaseName.has(fileName)) {
-      byBaseName.set(fileName, { path, lineIndex, matchText });
+    if (fileName) {
+      const hintsForName = byBaseName.get(fileName) || [];
+      hintsForName.push(hint);
+      byBaseName.set(fileName, hintsForName);
     }
   };
 
@@ -235,7 +296,82 @@ const buildMarkdownResourceHints = (content: string): {
     }
   });
 
-  return { byComparable, byBaseName };
+  return { all, byComparable, byBaseName };
+};
+
+const countCommonTrailingSegments = (left: string[], right: string[]): number => {
+  let leftIndex = left.length - 1;
+  let rightIndex = right.length - 1;
+  let score = 0;
+
+  while (leftIndex >= 0 && rightIndex >= 0) {
+    if (left[leftIndex].toLowerCase() !== right[rightIndex].toLowerCase()) {
+      break;
+    }
+    score += 1;
+    leftIndex -= 1;
+    rightIndex -= 1;
+  }
+
+  return score;
+};
+
+const findBestMarkdownResourceHint = (
+  resourcePath: string,
+  hints: ReturnType<typeof buildMarkdownResourceHints>,
+): MarkdownResourceHint | undefined => {
+  const normalizedPath = normalizeResourceReference(resourcePath);
+  if (!normalizedPath) return undefined;
+
+  const comparablePath = toComparablePath(normalizedPath);
+  const comparableKey = comparablePath.toLowerCase();
+  const exact = hints.byComparable.get(comparableKey);
+  if (exact) {
+    return exact;
+  }
+
+  const fileName = baseName(normalizedPath).toLowerCase();
+  if (!fileName) {
+    return undefined;
+  }
+
+  const candidates = hints.byBaseName.get(fileName) || [];
+  if (candidates.length === 0) {
+    return undefined;
+  }
+
+  const resourceSegments = toPathSegments(comparablePath);
+  let bestCandidate: MarkdownResourceHint | undefined;
+  let bestScore = 0;
+  let hasTie = false;
+
+  for (const candidate of candidates) {
+    const score = countCommonTrailingSegments(resourceSegments, candidate.segments);
+    if (score > bestScore) {
+      bestCandidate = candidate;
+      bestScore = score;
+      hasTie = false;
+      continue;
+    }
+
+    if (score === bestScore) {
+      hasTie = true;
+    }
+  }
+
+  if (!bestCandidate) {
+    return undefined;
+  }
+
+  if (bestScore > 1) {
+    return bestCandidate;
+  }
+
+  if (bestScore === 1 && candidates.length === 1 && !hasTie) {
+    return bestCandidate;
+  }
+
+  return undefined;
 };
 
 const fileToBase64 = async (file: File): Promise<string> => {
@@ -345,11 +481,19 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
   const [packedDocumentPath, setPackedDocumentPath] = useState<string | null>(null);
 
   const preflightRunIdRef = useRef(0);
+  const preflightInFlightRef = useRef(false);
+  const preflightQueuedRef = useRef(false);
+  const isMountedRef = useRef(true);
   const resourcesRef = useRef<ResourceItem[]>([]);
   const mdContentRef = useRef('');
+  const [preflightRevision, setPreflightRevision] = useState(0);
 
   const showLoading = isPacking || isConverting;
   const currentProfileFormat = getProfileFormatByTarget(convertTarget);
+
+  useEffect(() => () => {
+    isMountedRef.current = false;
+  }, []);
 
   const profiles = useMemo(() => {
     if (!currentProfileFormat) {
@@ -413,6 +557,9 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
   }, [handleMainFileChange]);
 
   useEffect(() => {
+    clearResolvedBinaryCache();
+    preflightRunIdRef.current += 1;
+    preflightQueuedRef.current = false;
     setRuntimeReady(false);
     setRuntimeMdshipPath('');
   }, [desktopSettings.mdshipPath, desktopSettings.cliConfigPath, desktopSettings.cliDebugMode, desktopSettings.cliLogLevel]);
@@ -608,7 +755,7 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     const hints = buildMarkdownResourceHints(mdContentRef.current);
 
     const registerPreflightResource = (value?: string, isMissing = false) => {
-      const path = normalizePath(value || '');
+      const path = normalizeResourceReference(value || '');
       if (!path) return;
       const key = toComparablePath(path).toLowerCase();
       if (!key) return;
@@ -643,8 +790,7 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
       const nextResources: ResourceItem[] = [];
       for (const [key, entry] of preflightResources.entries()) {
         const existing = previousByKey.get(key);
-        const fileName = baseName(entry.path).toLowerCase();
-        const hint = hints.byComparable.get(key) || (fileName ? hints.byBaseName.get(fileName) : undefined);
+        const hint = findBestMarkdownResourceHint(entry.path, hints);
         const ignored = existing?.ignored ?? false;
         const replacementAssetId = existing?.replacementAssetId;
         nextResources.push({
@@ -779,14 +925,25 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
   useEffect(() => {
     if (!isDesktopRuntime() || !runtimeReady || !mainFile || isPacking || isConverting || viewMode !== 'edit') {
       preflightRunIdRef.current += 1;
+      preflightQueuedRef.current = false;
+      return;
+    }
+
+    if (preflightInFlightRef.current) {
+      preflightQueuedRef.current = true;
       return;
     }
 
     const runId = preflightRunIdRef.current + 1;
     preflightRunIdRef.current = runId;
     let cancelled = false;
+    let started = false;
 
     const timer = window.setTimeout(() => {
+      started = true;
+      preflightInFlightRef.current = true;
+      preflightQueuedRef.current = false;
+
       void (async () => {
         try {
           const prepared = await preparePackRunContext('preflight-packed');
@@ -822,6 +979,12 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
           console.log('[mdship] preflight check failed during pack preparation', {
             error: error instanceof Error ? error.message : String(error),
           });
+        } finally {
+          preflightInFlightRef.current = false;
+          if (preflightQueuedRef.current && isMountedRef.current) {
+            preflightQueuedRef.current = false;
+            setPreflightRevision((value) => value + 1);
+          }
         }
       })();
     }, 300);
@@ -829,6 +992,9 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (started) {
+        preflightQueuedRef.current = true;
+      }
     };
   }, [
     desktopSettings,
@@ -838,6 +1004,7 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     preflightAssetsSignature,
     preflightResourceSignature,
     preparePackRunContext,
+    preflightRevision,
     readPreflightReport,
     runtimeMdshipPath,
     runtimeReady,

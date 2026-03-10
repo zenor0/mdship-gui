@@ -145,6 +145,15 @@ export const pickMarkdownFile = async (): Promise<PickedTextFile | null> =>
 export const pickAssetFolder = async (): Promise<PickedAssetFolder | null> =>
   invokeDesktop<PickedAssetFolder | null>('pick_asset_folder', undefined, 'pickAssetFolder');
 
+export const openMainDevtools = async (): Promise<void> =>
+  invokeDesktop<void>('open_main_devtools', undefined, 'openMainDevtools');
+
+export const getAppLogDir = async (): Promise<string> =>
+  invokeDesktop<string>('get_app_log_dir', undefined, 'getAppLogDir');
+
+export const revealAppLogDir = async (): Promise<string> =>
+  invokeDesktop<string>('reveal_app_log_dir', undefined, 'revealAppLogDir');
+
 export const exportWorkspaceFile = async (
   path: string,
   suggestedName?: string,
@@ -189,6 +198,7 @@ export const runCommand = async (request: CommandRequest): Promise<CommandOutput
         mdshipPath: request.mdshipPath?.trim() || null,
         args: resolvedArgs,
         cwd: resolvedCwd,
+        debugLogs,
       },
     },
     'runCommand',

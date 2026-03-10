@@ -22,7 +22,10 @@ import {
   RuntimeCheckDependency,
   RuntimeCheckReport,
   buildErrorAdvice,
+  getAppLogDir,
   isDesktopRuntime,
+  openMainDevtools,
+  revealAppLogDir,
   resolveBinaryPath,
   runCheck as runRuntimeCheck,
 } from '../infrastructure/runtime';
@@ -49,6 +52,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const [isScanning, setIsScanning] = useState<string | null>(null); 
   const [isScanningAll, setIsScanningAll] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
+  const [isOpeningDevtools, setIsOpeningDevtools] = useState(false);
+  const [isOpeningLogDir, setIsOpeningLogDir] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -282,6 +287,64 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       }, 1000);
   };
 
+  const handleOpenDevtools = async () => {
+    if (!isDesktopRuntime()) {
+      await showAlert({
+        title: t('settings.general.devtoolsUnavailableTitle'),
+        message: t('settings.general.devtoolsUnavailableMessage'),
+      });
+      return;
+    }
+
+    setIsOpeningDevtools(true);
+    try {
+      await openMainDevtools();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('settings.general.devtoolsUnavailableTitle'),
+        message: message || t('settings.general.devtoolsUnavailableMessage'),
+      });
+    } finally {
+      setIsOpeningDevtools(false);
+    }
+  };
+
+  const handleOpenLogDir = async () => {
+    if (!isDesktopRuntime()) {
+      await showAlert({
+        title: t('settings.general.logFolderUnavailableTitle'),
+        message: t('settings.general.logFolderUnavailableMessage'),
+      });
+      return;
+    }
+
+    setIsOpeningLogDir(true);
+    try {
+      const logDir = await revealAppLogDir();
+      await showAlert({
+        title: t('settings.general.logFolderReadyTitle'),
+        message: t('settings.general.logFolderReadyMessage', { path: logDir }),
+      });
+    } catch (error) {
+      try {
+        const logDir = await getAppLogDir();
+        await showAlert({
+          title: t('settings.general.logFolderReadyTitle'),
+          message: t('settings.general.logFolderReadyMessage', { path: logDir }),
+        });
+      } catch {
+        const message = error instanceof Error ? error.message : String(error);
+        await showAlert({
+          title: t('settings.general.logFolderUnavailableTitle'),
+          message: message || t('settings.general.logFolderUnavailableMessage'),
+        });
+      }
+    } finally {
+      setIsOpeningLogDir(false);
+    }
+  };
+
   const tabLabelMap: Record<SettingsTab, string> = {
     general: t('settings.tabs.general'),
     storage: t('settings.tabs.storage'),
@@ -367,6 +430,38 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   checked={localSettings.enableRuntimeCommandLogs}
                   onCheckedChange={(checked) => handleChange('enableRuntimeCommandLogs', checked)}
                 />
+              </div>
+              <div className="mt-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-4">
+                <div className="mb-4">
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{t('settings.general.debugTools')}</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('settings.general.debugToolsDescription')}</p>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void handleOpenDevtools()}
+                    disabled={isOpeningDevtools}
+                    className="min-w-[12rem] justify-center"
+                  >
+                    <Terminal className="w-4 h-4 mr-2" />
+                    {isOpeningDevtools
+                      ? t('settings.general.openingDevtools')
+                      : t('settings.general.openDevtools')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void handleOpenLogDir()}
+                    disabled={isOpeningLogDir}
+                    className="min-w-[12rem] justify-center"
+                  >
+                    <FolderOpen className="w-4 h-4 mr-2" />
+                    {isOpeningLogDir
+                      ? t('settings.general.openingLogFolder')
+                      : t('settings.general.openLogFolder')}
+                  </Button>
+                </div>
               </div>
             </div>
 

@@ -8,6 +8,8 @@ pub struct MdshipCommandRequest {
     #[serde(default)]
     pub args: Vec<String>,
     pub cwd: Option<String>,
+    #[serde(default)]
+    pub debug_logs: bool,
 }
 
 #[derive(Debug, Serialize)]

@@ -1,24 +1,30 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FileAsset, ResourceItem, DesktopSettings } from '../shared/types';
 import { UploadZone } from './UploadZone';
-import { CollapsibleText } from './CollapsibleText';
 import { isDesktopRuntime } from '../infrastructure/runtime';
-import { AlertTriangle, FileCode, GripVertical, Image as ImageIcon, RefreshCw, Search } from 'lucide-react';
+import { FileCode, GripVertical, Image as ImageIcon, RefreshCw, Search } from 'lucide-react';
 import { DebugPanel } from './studio/DebugPanel';
 import { ConfigurationPanel } from './studio/ConfigurationPanel';
 import { ArtifactsPanel } from './studio/ArtifactsPanel';
 import { ArtifactPreview } from './studio/ArtifactPreview';
 import { Toolbar } from './studio/Toolbar';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { useStudioWorkflow } from './studio/useStudioWorkflow';
 
 interface StudioViewProps {
   onShip: () => void;
   desktopSettings: DesktopSettings;
+  homeNavigationVersion?: number;
+  onProjectActivityChange?: (active: boolean) => void;
 }
 
-export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
+export const StudioView: React.FC<StudioViewProps> = ({
+  desktopSettings,
+  homeNavigationVersion = 0,
+  onProjectActivityChange,
+}) => {
   const { t } = useTranslation();
   const desktopRuntime = isDesktopRuntime();
   const {
@@ -71,6 +77,9 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(30);
   const containerRef = useRef<HTMLDivElement>(null);
+  const lastHomeNavigationVersionRef = useRef(homeNavigationVersion);
+  const lastStatusToastRef = useRef('');
+  const lastErrorToastRef = useRef('');
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [isDebugOpen, setIsDebugOpen] = useState(false);
@@ -80,12 +89,92 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
   const mdPreviewRef = useRef<HTMLDivElement>(null);
   const [replacingPath, setReplacingPath] = useState<string | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
+  const quietStatusMessages = useMemo(
+    () =>
+      new Set([
+        t('studio.status.checkingRuntime'),
+        t('studio.status.runtimePassed'),
+        t('studio.status.runtimeMissingDeps'),
+        t('studio.status.preparingWorkspace'),
+        t('studio.status.runningPack'),
+        t('studio.status.runningConvert'),
+        t('studio.status.exportingFile'),
+        t('studio.status.exportingPackagedFolder'),
+      ]),
+    [t],
+  );
 
   useEffect(() => {
     if (!desktopSettings.enableDebugPanel) {
       setIsDebugOpen(false);
     }
   }, [desktopSettings.enableDebugPanel]);
+
+  useEffect(() => {
+    const hasProjectInProgress = Boolean(
+      mainFile
+      || bibFile
+      || workspaceDir
+      || mdContent.trim()
+      || assets.length > 0
+      || resources.length > 0
+      || projectFiles.length > 0,
+    );
+    onProjectActivityChange?.(hasProjectInProgress);
+  }, [
+    assets.length,
+    bibFile,
+    mainFile,
+    mdContent,
+    onProjectActivityChange,
+    projectFiles.length,
+    resources.length,
+    workspaceDir,
+  ]);
+
+  useEffect(() => {
+    if (homeNavigationVersion === lastHomeNavigationVersionRef.current) {
+      return;
+    }
+    lastHomeNavigationVersionRef.current = homeNavigationVersion;
+    handleReset();
+  }, [handleReset, homeNavigationVersion]);
+
+  useEffect(() => {
+    if (mainFile) {
+      return;
+    }
+    lastStatusToastRef.current = '';
+    lastErrorToastRef.current = '';
+  }, [mainFile]);
+
+  useEffect(() => {
+    if (!mainFile || !lastError || lastError === lastErrorToastRef.current) {
+      return;
+    }
+    lastErrorToastRef.current = lastError;
+    toast.error(t('dialog.warning'), {
+      description: lastError,
+      duration: 8000,
+    });
+  }, [lastError, mainFile, t]);
+
+  useEffect(() => {
+    if (
+      !mainFile
+      || !statusMessage
+      || showLoading
+      || Boolean(lastError)
+      || quietStatusMessages.has(statusMessage)
+      || statusMessage === lastStatusToastRef.current
+    ) {
+      return;
+    }
+    lastStatusToastRef.current = statusMessage;
+    toast.success(statusMessage, {
+      duration: 4000,
+    });
+  }, [lastError, mainFile, quietStatusMessages, showLoading, statusMessage]);
 
   const startResizing = useCallback(
     (mouseDownEvent: React.MouseEvent) => {
@@ -365,26 +454,6 @@ export const StudioView: React.FC<StudioViewProps> = ({ desktopSettings }) => {
                       </span>
                     )}
                   </div>
-
-                  {(statusMessage || lastError) && (
-                    <div className="border-b border-zinc-100 dark:border-zinc-800 px-4 py-2 text-xs">
-                      {lastError ? (
-                        <div className="flex items-start gap-2 text-red-600 dark:text-red-400">
-                          <AlertTriangle className="w-3.5 h-3.5 mt-0.5" />
-                          <CollapsibleText
-                            text={lastError}
-                            className="flex-1"
-                            textClassName="whitespace-pre-wrap break-words"
-                            detailsContentClassName="max-h-64 overflow-y-auto pr-2 font-mono text-[11px]"
-                            collapsedMaxChars={900}
-                            collapsedMaxLines={10}
-                          />
-                        </div>
-                      ) : (
-                        <span className="text-zinc-500 dark:text-zinc-400">{statusMessage}</span>
-                      )}
-                    </div>
-                  )}
 
                   <div className="flex-1 overflow-hidden relative">
                     {viewMode === 'edit' ? (

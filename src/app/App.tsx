@@ -5,6 +5,8 @@ import { DesktopSettings, LanguageOption } from '../shared/types';
 import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
 import { StudioView } from '../components/StudioView';
 import i18n, { resolveLanguagePreference } from '../shared/i18n';
+import { useTranslation } from 'react-i18next';
+import { useDialog } from '../components/DialogProvider';
 
 const normalizeLanguageSetting = (value: unknown): LanguageOption => {
   if (typeof value !== 'string') {
@@ -23,6 +25,8 @@ const normalizeLanguageSetting = (value: unknown): LanguageOption => {
 };
 
 const App: React.FC = () => {
+  const { t } = useTranslation();
+  const { showConfirm } = useDialog();
   const loadSettings = (): DesktopSettings => {
     try {
       const raw = window.localStorage.getItem('mdship.desktop-settings');
@@ -42,6 +46,8 @@ const App: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(loadSettings);
+  const [hasActiveProject, setHasActiveProject] = useState(false);
+  const [homeNavigationVersion, setHomeNavigationVersion] = useState(0);
 
   // Theme Logic
   useEffect(() => {
@@ -82,8 +88,29 @@ const App: React.FC = () => {
       return () => window.removeEventListener('load-history-demo', handleLoadHistory);
   }, []);
 
+  const handleNavigateHome = async () => {
+    if (hasActiveProject) {
+      const confirmed = await showConfirm({
+        title: t('titleBar.returnHomeTitle'),
+        message: t('titleBar.returnHomeMessage'),
+        confirmText: t('titleBar.returnHomeConfirm'),
+        cancelText: t('common.cancel'),
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    setShowSettings(false);
+    setIsHistoryOpen(false);
+    setHomeNavigationVersion((value) => value + 1);
+  };
+
   return (
     <Layout 
+      onNavigateHome={() => {
+        void handleNavigateHome();
+      }}
       onOpenSettings={() => setShowSettings(true)}
       isHistoryOpen={isHistoryOpen}
       onToggleHistory={() => setIsHistoryOpen(prev => !prev)}
@@ -97,7 +124,12 @@ const App: React.FC = () => {
       
       <div className="flex flex-col h-full">
         <div className="flex-1 overflow-hidden">
-          <StudioView onShip={() => {}} desktopSettings={desktopSettings} />
+          <StudioView
+            onShip={() => {}}
+            desktopSettings={desktopSettings}
+            homeNavigationVersion={homeNavigationVersion}
+            onProjectActivityChange={setHasActiveProject}
+          />
         </div>
       </div>
     </Layout>
