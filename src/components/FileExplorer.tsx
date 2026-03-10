@@ -76,11 +76,6 @@ const FileItem: React.FC<FileItemProps> = ({
     onSelect(file);
   };
 
-  const handleContextMenu = () => {
-    if (isFolder) return;
-    onSelect(file);
-  };
-
   return (
     <div>
       <ContextMenu
@@ -93,7 +88,6 @@ const FileItem: React.FC<FileItemProps> = ({
         <ContextMenuTrigger asChild>
           <div
             onClick={handleClick}
-            onContextMenu={handleContextMenu}
             className={[
               'grid cursor-pointer select-none grid-cols-[1rem_1rem_minmax(0,1fr)] items-center gap-2 px-3 py-1.5 text-sm transition-colors',
               isSelected
