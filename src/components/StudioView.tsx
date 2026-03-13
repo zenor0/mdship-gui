@@ -387,6 +387,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
                     <ArtifactsPanel
                       projectFiles={projectFiles}
                       selectedResultFile={selectedResultFile}
+                      workspaceDir={workspaceDir}
                       setSelectedResultFile={setSelectedResultFile}
                       showLoading={showLoading}
                     />

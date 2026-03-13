@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 interface ArtifactsPanelProps {
   projectFiles: ProjectFile[];
   selectedResultFile: ProjectFile | null;
+  workspaceDir: string | null;
   setSelectedResultFile: (file: ProjectFile | null) => void;
   showLoading: boolean;
 }
@@ -15,6 +16,7 @@ interface ArtifactsPanelProps {
 export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
   projectFiles,
   selectedResultFile,
+  workspaceDir,
   setSelectedResultFile,
   showLoading
 }) => {
@@ -40,6 +42,7 @@ export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
           <FileExplorer 
             files={projectFiles} 
             selectedFileId={selectedResultFile?.id || null} 
+            workspaceDir={workspaceDir}
             onSelectFile={setSelectedResultFile} 
           />
         </div>

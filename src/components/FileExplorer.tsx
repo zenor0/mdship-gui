@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner';
 import { ProjectFile } from '../shared/types';
 import { useTranslation } from 'react-i18next';
+import { exportWorkspaceFile, isDesktopRuntime } from '../infrastructure/runtime';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -26,6 +27,7 @@ import {
 interface FileExplorerProps {
   files: ProjectFile[];
   selectedFileId: string | null;
+  workspaceDir?: string | null;
   onSelectFile: (file: ProjectFile) => void;
 }
 
@@ -34,8 +36,14 @@ interface FileItemProps {
   level: number;
   selectedId: string | null;
   onSelect: (file: ProjectFile) => void;
-  onDownload: (file: ProjectFile) => void;
+  onDownload: (file: ProjectFile) => Promise<void> | void;
 }
+
+const toAbsolutePath = (workspaceDir: string, relativePath: string): string => {
+  const normalizedWorkspace = workspaceDir.replace(/[\\/]+$/, '');
+  const normalizedRelative = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  return `${normalizedWorkspace}/${normalizedRelative}`;
+};
 
 const getFileIcon = (file: ProjectFile, isOpen: boolean): React.ReactNode => {
   if (file.type === 'folder') {
@@ -123,7 +131,9 @@ const FileItem: React.FC<FileItemProps> = ({
           </ContextMenuItem>
           <ContextMenuItem
             disabled={isFolder}
-            onSelect={() => onDownload(file)}
+            onSelect={() => {
+              void onDownload(file);
+            }}
             className="gap-2"
           >
             <Download className="h-3.5 w-3.5" />
@@ -157,11 +167,34 @@ const FileItem: React.FC<FileItemProps> = ({
 export const FileExplorer: React.FC<FileExplorerProps> = ({
   files,
   selectedFileId,
+  workspaceDir,
   onSelectFile,
 }) => {
   const { t } = useTranslation();
 
-  const handleDownload = (file: ProjectFile) => {
+  const handleDownload = async (file: ProjectFile) => {
+    if (file.type !== 'file') {
+      return;
+    }
+
+    if (isDesktopRuntime() && workspaceDir) {
+      try {
+        const sourcePath = toAbsolutePath(workspaceDir, file.path);
+        const exportedPath = await exportWorkspaceFile(sourcePath, file.name);
+        if (!exportedPath) {
+          toast.message(t('studio.status.exportCancelled'));
+          return;
+        }
+        toast.success(t('studio.status.exportComplete', { name: file.name }));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : t('studio.rawErrors.exportFailed');
+        toast.error(t('studio.status.exportFailed'), {
+          description: message,
+        });
+      }
+      return;
+    }
+
     toast.message(t('explorer.downloadStartedTitle'), {
       description: t('explorer.downloadStartedMessage', { name: file.name }),
     });
