@@ -180,8 +180,8 @@ const flattenProjectFiles = (files: ProjectFile[]): ProjectFile[] =>
 const slugify = (value: string): string => {
   const output = value
     .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '');
   return output || 'output';

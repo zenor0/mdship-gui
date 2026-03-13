@@ -546,32 +546,45 @@ fn sanitize_file_name(input: &str, fallback: &str) -> String {
     let mut sanitized = String::new();
 
     for ch in candidate.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' || ch == '_' {
-            sanitized.push(ch);
-        } else {
+        if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
             sanitized.push('_');
+        } else {
+            sanitized.push(ch);
         }
     }
 
-    if sanitized.is_empty() || sanitized == "." || sanitized == ".." {
+    let compact = sanitized
+        .trim()
+        .trim_matches('.')
+        .trim_matches(' ')
+        .to_string();
+
+    if compact.is_empty() || compact == "." || compact == ".." {
         fallback.to_string()
     } else {
-        sanitized
+        compact
     }
 }
 
 fn sanitize_project_name(input: &str) -> String {
     let mut sanitized = String::new();
     for ch in input.trim().chars() {
-        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
-            sanitized.push(ch.to_ascii_lowercase());
-        } else if ch.is_whitespace() {
+        if ch.is_control() {
+            continue;
+        }
+        if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || ch.is_whitespace() {
             sanitized.push('-');
+        } else {
+            sanitized.push(ch);
         }
     }
 
-    let compact = sanitized.trim_matches('-');
-    if compact.is_empty() {
+    while sanitized.contains("--") {
+        sanitized = sanitized.replace("--", "-");
+    }
+
+    let compact = sanitized.trim_matches('-').trim();
+    if compact.is_empty() || compact == "." || compact == ".." {
         "project".to_string()
     } else {
         compact.to_string()
