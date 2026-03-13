@@ -43,6 +43,8 @@ interface MdshipPreflightResource {
 
 interface MdshipPreflightReport {
   success?: boolean;
+  document?: string;
+  resources?: MdshipPreflightResource[];
   pack?: {
     document?: string;
     resources?: MdshipPreflightResource[];
@@ -568,6 +570,19 @@ const resolvePackedDocumentPath = (packOutDir: string, reportDocument?: string):
   return `${normalizedOutDir}/${normalizedDocument}`;
 };
 
+const getPreflightDocument = (report: MdshipPreflightReport | null | undefined): string | undefined => {
+  const nested = report?.pack?.document?.trim();
+  if (nested) return nested;
+  const direct = report?.document?.trim();
+  return direct || undefined;
+};
+
+const getPreflightResources = (report: MdshipPreflightReport | null | undefined): MdshipPreflightResource[] => {
+  const nested = Array.isArray(report?.pack?.resources) ? report?.pack?.resources : [];
+  if (nested.length > 0) return nested;
+  return Array.isArray(report?.resources) ? report?.resources : [];
+};
+
 const resolveCommandInputPath = (cwd: string, filePath: string): string => {
   const normalizedCwd = normalizePath(cwd).replace(/\/+$/, '');
   const normalizedFilePath = normalizePath(filePath);
@@ -1078,7 +1093,7 @@ export const useStudioWorkflow = ({
       }
     };
 
-    for (const resource of report.pack?.resources || []) {
+    for (const resource of getPreflightResources(report)) {
       registerPreflightResource(resource.original, (resource.status || '').toLowerCase() === 'missing');
     }
 
@@ -1435,7 +1450,7 @@ export const useStudioWorkflow = ({
       const report = await readPreflightReport(prepared.reportPath);
       syncResourcesFromPreflight(report);
 
-      const resolvedPackedDocumentPath = resolvePackedDocumentPath(prepared.packOutDir, report?.pack?.document);
+      const resolvedPackedDocumentPath = resolvePackedDocumentPath(prepared.packOutDir, getPreflightDocument(report));
       setWorkspaceDir(prepared.workspaceDir);
       setPackOutDir(prepared.packOutDir);
       setPackedDocumentPath(resolvedPackedDocumentPath);
