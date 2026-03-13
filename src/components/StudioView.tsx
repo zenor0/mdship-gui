@@ -12,6 +12,7 @@ import { Toolbar } from './studio/Toolbar';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useStudioWorkflow } from './studio/useStudioWorkflow';
+import { useDialog } from './DialogProvider';
 
 interface StudioViewProps {
   onShip: () => void;
@@ -26,6 +27,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
   onProjectActivityChange,
 }) => {
   const { t } = useTranslation();
+  const { showConfirm } = useDialog();
   const desktopRuntime = isDesktopRuntime();
   const {
     mainFile,
@@ -73,7 +75,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
     handleConvert,
     handleViewSwitch,
     handleReset,
-  } = useStudioWorkflow({ desktopSettings, t });
+  } = useStudioWorkflow({ desktopSettings, t, showConfirm });
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(30);
   const containerRef = useRef<HTMLDivElement>(null);

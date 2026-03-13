@@ -5,22 +5,28 @@ import {
   ConvertTarget,
   DesktopSettings,
   FileAsset,
+  ManagedToolName,
   ProjectFile,
   ResourceItem,
   ViewMode,
 } from '../../shared/types';
 import {
   assertRuntimeCommandOk,
+  buildManagedToolInstallFailureMessage,
   buildConvertArgs,
   buildErrorAdvice,
   buildPackArgs,
   clearResolvedBinaryCache,
   CommandOutput,
   createWorkspace,
+  formatManagedToolInstallProgressLine,
+  installManagedTool,
   exportWorkspaceDirectory,
   exportWorkspaceFile,
   isDesktopRuntime,
+  listenManagedToolInstallProgress,
   listWorkspaceFiles,
+  ManagedToolInstallProgress,
   pickAssetFolder,
   pickMarkdownFile,
   readWorkspaceTextFile,
@@ -63,6 +69,12 @@ interface MarkdownResourceHint {
 interface UseStudioWorkflowOptions {
   desktopSettings: DesktopSettings;
   t: TFunction;
+  showConfirm: (options: {
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+  }) => Promise<boolean>;
 }
 
 interface UseStudioWorkflowResult {
@@ -128,6 +140,20 @@ const TARGET_EXTENSION_MAP: Record<Exclude<ConvertTarget, 'packaged-folder'>, st
   docx: 'docx',
   html: 'html',
   epub: 'epub',
+};
+
+const toManagedToolName = (value: string): ManagedToolName | null => {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'mdship') return 'mdship';
+  if (normalized === 'pandoc') return 'pandoc';
+  if (normalized === 'typst') return 'typst';
+  return null;
+};
+
+const getManagedToolLabel = (t: TFunction, name: ManagedToolName): string => {
+  if (name === 'mdship') return t('settings.runtime.mdship');
+  if (name === 'pandoc') return t('settings.runtime.pandoc');
+  return t('settings.runtime.typst');
 };
 
 const getProfileFormatByTarget = (target: ConvertTarget): string | null => {
@@ -447,7 +473,11 @@ const resolveCommandInputPath = (cwd: string, filePath: string): string => {
   return filePath;
 };
 
-export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptions): UseStudioWorkflowResult => {
+export const useStudioWorkflow = ({
+  desktopSettings,
+  t,
+  showConfirm,
+}: UseStudioWorkflowOptions): UseStudioWorkflowResult => {
   const [mainFile, setMainFile] = useState<File | null>(null);
   const [mainFileSourcePath, setMainFileSourcePath] = useState<string | null>(null);
   const [mdContent, setMdContent] = useState<string>('');
@@ -484,6 +514,8 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
   const preflightInFlightRef = useRef(false);
   const preflightQueuedRef = useRef(false);
   const isMountedRef = useRef(true);
+  const installingRuntimeToolsRef = useRef(false);
+  const installProgressByToolRef = useRef<Record<string, ManagedToolInstallProgress>>({});
   const resourcesRef = useRef<ResourceItem[]>([]);
   const mdContentRef = useRef('');
   const [preflightRevision, setPreflightRevision] = useState(0);
@@ -494,6 +526,50 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
   useEffect(() => () => {
     isMountedRef.current = false;
   }, []);
+
+  useEffect(() => {
+    if (!isDesktopRuntime()) {
+      return;
+    }
+
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    void listenManagedToolInstallProgress((progress) => {
+      if (!active) {
+        return;
+      }
+
+      installProgressByToolRef.current = {
+        ...installProgressByToolRef.current,
+        [progress.name]: progress,
+      };
+
+      if (!installingRuntimeToolsRef.current) {
+        return;
+      }
+
+      setStatusMessage(formatManagedToolInstallProgressLine(t, progress));
+      if (progress.status === 'failed' && progress.error) {
+        setLastError(
+          buildManagedToolInstallFailureMessage({
+            t,
+            progress,
+            fallbackMessage: progress.error,
+          }),
+        );
+      }
+    }).then((dispose) => {
+      unlisten = dispose;
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, [t]);
 
   const profiles = useMemo(() => {
     if (!currentProfileFormat) {
@@ -562,7 +638,76 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
     preflightQueuedRef.current = false;
     setRuntimeReady(false);
     setRuntimeMdshipPath('');
-  }, [desktopSettings.mdshipPath, desktopSettings.cliConfigPath, desktopSettings.cliDebugMode, desktopSettings.cliLogLevel]);
+  }, [
+    desktopSettings.mdshipPath,
+    desktopSettings.cliConfigPath,
+    desktopSettings.cliDebugMode,
+    desktopSettings.cliLogLevel,
+    desktopSettings.toolInstallLocation,
+    desktopSettings.toolInstallCustomRoot,
+  ]);
+
+  const installManagedDependencies = useCallback(
+    async (toolNames: ManagedToolName[]): Promise<boolean> => {
+      const uniqueNames = Array.from(new Set(toolNames));
+      if (uniqueNames.length === 0) {
+        return false;
+      }
+      for (const name of uniqueNames) {
+        delete installProgressByToolRef.current[name];
+      }
+      const displayNames = uniqueNames.map((name) => getManagedToolLabel(t, name)).join(', ');
+
+      const confirmed = await showConfirm({
+        title: t('studio.runtimeInstallPromptTitle'),
+        message: t('studio.runtimeInstallPromptMessage', {
+          names: displayNames,
+        }),
+        confirmText: t('studio.runtimeInstallPromptConfirm'),
+        cancelText: t('common.cancel'),
+      });
+
+      if (!confirmed) {
+        return false;
+      }
+
+      setStatusMessage(
+        t('studio.status.installingRuntime', {
+          names: displayNames,
+        }),
+      );
+      installingRuntimeToolsRef.current = true;
+
+      try {
+        for (const name of uniqueNames) {
+          await installManagedTool({
+            settings: desktopSettings,
+            name,
+          });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const matchingProgress = uniqueNames
+          .map((name) => installProgressByToolRef.current[name])
+          .find((item) => item?.status === 'failed');
+        setLastError(
+          buildManagedToolInstallFailureMessage({
+            t,
+            progress: matchingProgress,
+            fallbackMessage: message || t('studio.rawErrors.runtimeInstallFailed'),
+          }),
+        );
+        return false;
+      } finally {
+        installingRuntimeToolsRef.current = false;
+      }
+
+      clearResolvedBinaryCache();
+      setRuntimeReady(false);
+      return true;
+    },
+    [desktopSettings, showConfirm, t],
+  );
 
   const ensureRuntimeReady = useCallback(async (): Promise<boolean> => {
     if (!isDesktopRuntime()) {
@@ -596,6 +741,22 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
         setRuntimeMdshipPath(resolvedMdshipPath);
       }
 
+      const installableMissingDependencies = Array.from(
+        new Set(
+          (data?.dependencies || [])
+            .filter((item) => item.status !== 'ok')
+            .map((item) => toManagedToolName(item.name))
+            .filter((item): item is ManagedToolName => Boolean(item)),
+        ),
+      );
+
+      if (installableMissingDependencies.length > 0) {
+        const installed = await installManagedDependencies(installableMissingDependencies);
+        if (installed) {
+          return ensureRuntimeReady();
+        }
+      }
+
       setLastError(null);
       setRuntimeReady(true);
       if (data?.success === false) {
@@ -606,6 +767,24 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
 
       return true;
     } catch (error) {
+      const shouldOfferMdshipInstall =
+        (
+          typeof error === 'object'
+          && error !== null
+          && (
+            (('runtimeKind' in error) && (error as { runtimeKind?: unknown }).runtimeKind === 'binaryMissing')
+            || (('runtimeCode' in error) && (error as { runtimeCode?: unknown }).runtimeCode === 'BRIDGE_BINARY_NOT_FOUND')
+          )
+        )
+        || (error instanceof Error && /mdship|binary candidate/i.test(error.message));
+
+      const installed = shouldOfferMdshipInstall
+        ? await installManagedDependencies(['mdship'])
+        : false;
+      if (installed) {
+        return ensureRuntimeReady();
+      }
+
       const advice = buildErrorAdvice({
         t,
         context: 'runtime',
@@ -617,7 +796,13 @@ export const useStudioWorkflow = ({ desktopSettings, t }: UseStudioWorkflowOptio
       setStatusMessage(t('studio.status.runtimeFailed'));
       return false;
     }
-  }, [desktopSettings, runtimeMdshipPath, runtimeReady, t]);
+  }, [
+    desktopSettings,
+    installManagedDependencies,
+    runtimeMdshipPath,
+    runtimeReady,
+    t,
+  ]);
 
   useEffect(() => {
     if (!mainFile) {

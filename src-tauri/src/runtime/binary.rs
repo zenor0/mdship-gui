@@ -1,7 +1,13 @@
 use std::path::{Path, PathBuf};
 
-pub fn detect_binaries() -> Vec<String> {
+pub fn detect_binaries(managed_candidates: &[PathBuf]) -> Vec<String> {
     let mut candidates: Vec<String> = Vec::new();
+
+    for candidate in managed_candidates {
+        if candidate.is_file() {
+            push_unique_candidate(&mut candidates, candidate.display().to_string());
+        }
+    }
 
     if let Ok(value) = std::env::var("MDSHIP_BIN") {
         let trimmed = value.trim();
@@ -20,9 +26,13 @@ pub fn detect_binaries() -> Vec<String> {
     candidates
 }
 
-pub fn resolve_binary_path(configured: Option<&str>) -> PathBuf {
+pub fn resolve_binary_path(configured: Option<&str>, managed_candidate: Option<&Path>) -> PathBuf {
     if let Some(value) = configured.map(str::trim).filter(|value| !value.is_empty()) {
         return PathBuf::from(value);
+    }
+
+    if let Some(value) = managed_candidate.filter(|candidate| candidate.is_file()) {
+        return value.to_path_buf();
     }
 
     for candidate in default_binary_candidates() {

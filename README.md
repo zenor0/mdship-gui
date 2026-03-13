@@ -13,8 +13,11 @@ A lightweight React + Vite frontend prototype, now bootstrapped as a Tauri v2 de
 - Node.js 20+
 - pnpm 10+
 - Rust toolchain
-- `mdship` CLI (optional for now, required for real conversion)
 - Linux desktop build: install `webkit2gtk-4.1` development packages (for Ubuntu: `libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev`)
+
+Runtime note:
+- The desktop app can now fall back to managed runtime tools for `mdship`, `pandoc`, and `typst`.
+- If these binaries are missing, the GUI can prompt to download the latest supported release from GitHub and store it inside an app-managed tool directory.
 
 ## Install
 
@@ -81,10 +84,17 @@ Supported subcommands in this stage:
 Binary discovery sources (in priority order) include:
 
 1. Frontend-configured path (`mdshipPath`) when provided
-2. `MDSHIP_BIN` environment variable
-3. Workspace-relative candidates such as `../mdship/bin/mdship`
-4. Executable-relative / ancestor candidates
-5. `PATH` entries and final `mdship` fallback
+2. Managed tool install directory selected in Settings
+3. `MDSHIP_BIN` environment variable
+4. Workspace-relative candidates such as `../mdship/bin/mdship`
+5. Executable-relative / ancestor candidates
+6. `PATH` entries and final `mdship` fallback
+
+Managed tool install locations currently support:
+
+- Application data directory
+- User home directory
+- Custom directory selected in Settings
 
 ### Structured error contract (CLI <-> GUI)
 

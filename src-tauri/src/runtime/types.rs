@@ -10,6 +10,7 @@ pub struct MdshipCommandRequest {
     pub cwd: Option<String>,
     #[serde(default)]
     pub debug_logs: bool,
+    pub managed_tool_config: Option<ManagedToolConfig>,
 }
 
 #[derive(Debug, Serialize)]
@@ -36,6 +37,54 @@ pub struct MdshipStructuredError {
     pub suggestions: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManagedToolConfig {
+    pub install_location: Option<String>,
+    pub custom_root: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallManagedRuntimeToolRequest {
+    pub name: String,
+    pub config: Option<ManagedToolConfig>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManagedRuntimeTool {
+    pub name: String,
+    pub label: String,
+    pub installed: bool,
+    pub version: Option<String>,
+    pub binary_path: Option<String>,
+    pub install_dir: Option<String>,
+    pub managed_root: Option<String>,
+    pub install_location: Option<String>,
+    pub source: Option<String>,
+    pub repo: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManagedToolInstallProgress {
+    pub operation_id: String,
+    pub name: String,
+    pub label: String,
+    pub repo: String,
+    pub status: String,
+    pub phase: String,
+    pub message: String,
+    pub version: Option<String>,
+    pub asset_name: Option<String>,
+    pub install_location: Option<String>,
+    pub managed_root: Option<String>,
+    pub downloaded_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

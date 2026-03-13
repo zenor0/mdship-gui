@@ -1,5 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { DesktopSettings } from '../shared/types';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  DesktopSettings,
+  ManagedToolInstallLocation,
+  ManagedToolName,
+} from '../shared/types';
 import { Button } from './Button';
 import { X, Monitor, HardDrive, Cpu, Palette, Globe, FolderOpen, RefreshCcw, Info, Github, ExternalLink, Trash2, RotateCcw, Sun, Moon, Laptop, Terminal } from 'lucide-react';
 import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
@@ -19,15 +23,24 @@ import {
 } from './ui/select';
 import {
   assertRuntimeCommandOk,
+  clearResolvedBinaryCache,
   RuntimeCheckDependency,
   RuntimeCheckReport,
   buildErrorAdvice,
+  buildManagedToolInstallFailureMessage,
+  formatManagedToolInstallProgressLine,
+  getManagedTools,
+  installManagedTool,
   getAppLogDir,
   isDesktopRuntime,
+  listenManagedToolInstallProgress,
+  ManagedToolInstallProgress,
   openMainDevtools,
+  pickDirectory,
   revealAppLogDir,
   resolveBinaryPath,
   runCheck as runRuntimeCheck,
+  ManagedRuntimeTool,
 } from '../infrastructure/runtime';
 
 interface SettingsPanelProps {
@@ -38,6 +51,34 @@ interface SettingsPanelProps {
 }
 
 type SettingsTab = 'general' | 'storage' | 'runtime' | 'cli' | 'about';
+
+const MANAGED_TOOL_PATH_KEYS: Record<ManagedToolName, keyof DesktopSettings> = {
+  mdship: 'mdshipPath',
+  pandoc: 'pandocPath',
+  typst: 'typstPath',
+};
+
+const toManagedToolName = (value: string): ManagedToolName | null => {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'mdship') return 'mdship';
+  if (normalized === 'pandoc') return 'pandoc';
+  if (normalized === 'typst') return 'typst';
+  return null;
+};
+
+const getProgressPercent = (progress?: ManagedToolInstallProgress | null): number | null => {
+  if (
+    !progress
+    || progress.phase !== 'downloading'
+    || typeof progress.downloadedBytes !== 'number'
+    || typeof progress.totalBytes !== 'number'
+    || progress.totalBytes <= 0
+  ) {
+    return null;
+  }
+
+  return Math.max(0, Math.min(100, (progress.downloadedBytes / progress.totalBytes) * 100));
+};
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   isOpen,
@@ -54,6 +95,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isOpeningDevtools, setIsOpeningDevtools] = useState(false);
   const [isOpeningLogDir, setIsOpeningLogDir] = useState(false);
+  const [managedTools, setManagedTools] = useState<ManagedRuntimeTool[]>([]);
+  const [isRefreshingManagedTools, setIsRefreshingManagedTools] = useState(false);
+  const [installingToolNames, setInstallingToolNames] = useState<string[]>([]);
+  const [installProgressByTool, setInstallProgressByTool] = useState<Record<string, ManagedToolInstallProgress>>({});
+  const installProgressRef = useRef<Record<string, ManagedToolInstallProgress>>({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -61,15 +107,187 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     setActiveTab('general');
   }, [isOpen, settings]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    void refreshManagedTools(settings);
+  }, [isOpen, settings.toolInstallLocation, settings.toolInstallCustomRoot]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void refreshManagedTools(localSettings);
+  }, [isOpen, localSettings.toolInstallLocation, localSettings.toolInstallCustomRoot]);
+
+  useEffect(() => {
+    installProgressRef.current = installProgressByTool;
+  }, [installProgressByTool]);
+
+  useEffect(() => {
+    if (!isOpen || !isDesktopRuntime()) {
+      return;
+    }
+
+    let active = true;
+    let unlisten: (() => void) | undefined;
+
+    void listenManagedToolInstallProgress((progress) => {
+      if (!active) {
+        return;
+      }
+      setInstallProgressByTool((previous) => ({
+        ...previous,
+        [progress.name]: progress,
+      }));
+    }).then((dispose) => {
+      unlisten = dispose;
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleChange = (key: keyof DesktopSettings, value: any) => {
+    if (
+      key === 'mdshipPath'
+      || key === 'toolInstallLocation'
+      || key === 'toolInstallCustomRoot'
+    ) {
+      clearResolvedBinaryCache();
+    }
     setLocalSettings(prev => ({ ...prev, [key]: value }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (
+      localSettings.toolInstallLocation === 'custom'
+      && !localSettings.toolInstallCustomRoot.trim()
+    ) {
+      await showAlert({
+        title: t('settings.runtime.installRootPickFailedTitle'),
+        message: t('settings.runtime.customInstallRootRequired'),
+      });
+      return;
+    }
+
     onSave(localSettings);
     onClose();
+  };
+
+  const getManagedToolLabel = (name: ManagedToolName): string => {
+    if (name === 'mdship') return t('settings.runtime.mdship');
+    if (name === 'pandoc') return t('settings.runtime.pandoc');
+    return t('settings.runtime.typst');
+  };
+
+  const refreshManagedTools = async (
+    nextSettings: Pick<DesktopSettings, 'toolInstallLocation' | 'toolInstallCustomRoot'> = localSettings,
+  ) => {
+    if (!isDesktopRuntime()) {
+      setManagedTools([]);
+      return;
+    }
+
+    if (
+      nextSettings.toolInstallLocation === 'custom'
+      && !nextSettings.toolInstallCustomRoot.trim()
+    ) {
+      setManagedTools([]);
+      return;
+    }
+
+    setIsRefreshingManagedTools(true);
+    try {
+      const items = await getManagedTools(nextSettings);
+      setManagedTools(items);
+    } finally {
+      setIsRefreshingManagedTools(false);
+    }
+  };
+
+  const applyManagedToolPath = (tool: ManagedRuntimeTool) => {
+    const toolName = toManagedToolName(tool.name);
+    if (!toolName || !tool.binaryPath) {
+      return;
+    }
+    const valueKey = MANAGED_TOOL_PATH_KEYS[toolName];
+    setLocalSettings((previous) => ({
+      ...previous,
+      [valueKey]: tool.binaryPath || previous[valueKey],
+    }));
+  };
+
+  const installManagedToolsFlow = async (toolNames: ManagedToolName[]): Promise<boolean> => {
+    const uniqueNames = Array.from(new Set(toolNames));
+    if (uniqueNames.length === 0) {
+      return false;
+    }
+
+    setInstallProgressByTool((previous) => {
+      const next = { ...previous };
+      for (const name of uniqueNames) {
+        delete next[name];
+      }
+      return next;
+    });
+    setInstallingToolNames((previous) => Array.from(new Set([...previous, ...uniqueNames])));
+    try {
+      for (const name of uniqueNames) {
+        const installedTool = await installManagedTool({
+          settings: localSettings,
+          name,
+        });
+        applyManagedToolPath(installedTool);
+      }
+      clearResolvedBinaryCache();
+      await refreshManagedTools();
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const matchingProgress = uniqueNames
+        .map((name) => installProgressRef.current[name])
+        .find((item) => item?.status === 'failed');
+      await showAlert({
+        title: t('settings.runtime.installFailedTitle'),
+        message: buildManagedToolInstallFailureMessage({
+          t,
+          progress: matchingProgress,
+          fallbackMessage: message || t('settings.runtime.installFailedMessage'),
+        }),
+      });
+      return false;
+    } finally {
+      setInstallingToolNames((previous) =>
+        previous.filter((item) => !uniqueNames.includes(item as ManagedToolName)),
+      );
+    }
+  };
+
+  const maybeInstallManagedTools = async (
+    toolNames: ManagedToolName[],
+    message: string,
+  ): Promise<boolean> => {
+    const uniqueNames = Array.from(new Set(toolNames));
+    if (uniqueNames.length === 0) {
+      return false;
+    }
+
+    const confirmed = await showConfirm({
+      title: t('settings.runtime.installPromptTitle'),
+      message,
+      confirmText: t('settings.runtime.installPromptConfirm'),
+      cancelText: t('common.cancel'),
+    });
+
+    if (!confirmed) {
+      return false;
+    }
+
+    return installManagedToolsFlow(uniqueNames);
   };
 
   const handleRestoreDefaults = async () => {
@@ -164,6 +382,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         const resolvedPath = await resolveBinaryPath(
           configuredPath || undefined,
           localSettings.enableRuntimeCommandLogs,
+          {
+            installLocation: localSettings.toolInstallLocation,
+            customRoot: localSettings.toolInstallCustomRoot.trim() || undefined,
+          },
         );
         await executeCheck({
           mdshipPath: resolvedPath,
@@ -192,6 +414,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       if (dependency?.status === 'ok' && dependency.foundPath) {
         setLocalSettings((previous) => ({ ...previous, [key]: dependency.foundPath }));
       } else {
+        const managedToolName = toManagedToolName(dependencyName);
+        if (managedToolName) {
+          const installed = await maybeInstallManagedTools(
+            [managedToolName],
+            t('settings.runtime.installPromptMessage', {
+              names: getManagedToolLabel(managedToolName),
+            }),
+          );
+          if (installed) {
+            await executeCheck();
+            await refreshManagedTools();
+            return;
+          }
+        }
+
         const advice = buildErrorAdvice({
           t,
           context: 'scan',
@@ -211,6 +448,51 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         });
       }
     } catch (error) {
+      const shouldOfferMdshipInstall =
+        key === 'mdshipPath'
+        && (
+          (error instanceof Error && /mdship|binary candidate/i.test(error.message))
+          || (
+            typeof error === 'object'
+            && error !== null
+            && (
+              (('runtimeKind' in error) && (error as { runtimeKind?: unknown }).runtimeKind === 'binaryMissing')
+              || (('runtimeCode' in error) && (error as { runtimeCode?: unknown }).runtimeCode === 'BRIDGE_BINARY_NOT_FOUND')
+            )
+          )
+        );
+
+      if (shouldOfferMdshipInstall) {
+        const installed = await maybeInstallManagedTools(
+          ['mdship'],
+          t('settings.runtime.installPromptMessage', {
+            names: getManagedToolLabel('mdship'),
+          }),
+        );
+        if (installed) {
+          try {
+            const resolvedPath = await resolveBinaryPath(
+              undefined,
+              localSettings.enableRuntimeCommandLogs,
+              {
+                installLocation: localSettings.toolInstallLocation,
+                customRoot: localSettings.toolInstallCustomRoot.trim() || undefined,
+              },
+            );
+            await executeCheck({
+              mdshipPath: resolvedPath,
+              autoResolveBinary: false,
+              includeGlobalArgs: false,
+            });
+            setLocalSettings((previous) => ({ ...previous, mdshipPath: resolvedPath }));
+            await refreshManagedTools();
+            return;
+          } catch {
+            // fall through to standard error advice
+          }
+        }
+      }
+
       const advice = buildErrorAdvice({
         t,
         context: 'scan',
@@ -229,10 +511,37 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const handleScanAll = async () => {
     setIsScanningAll(true);
     try {
-      const { report } = await executeCheck();
+      let { report } = await executeCheck();
       if (!report?.dependencies) return;
       applyDependencyPaths(report.dependencies);
-      const missing = report.dependencies.filter((item) => item.status !== 'ok');
+
+      let missing = report.dependencies.filter((item) => item.status !== 'ok');
+
+      const installableMissing = Array.from(
+        new Set(
+          missing
+            .map((item) => toManagedToolName(item.name))
+            .filter((item): item is ManagedToolName => Boolean(item)),
+        ),
+      );
+
+      if (installableMissing.length > 0) {
+        const installed = await maybeInstallManagedTools(
+          installableMissing,
+          t('settings.runtime.installPromptMessage', {
+            names: installableMissing.map((item) => getManagedToolLabel(item)).join(', '),
+          }),
+        );
+        if (installed) {
+          const rerun = await executeCheck();
+          if (rerun.report?.dependencies) {
+            report = rerun.report;
+            applyDependencyPaths(report.dependencies);
+            missing = report.dependencies.filter((item) => item.status !== 'ok');
+          }
+          await refreshManagedTools();
+        }
+      }
 
       if (missing.length === 0) {
         await showAlert({
@@ -264,6 +573,38 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         ].join('\n'),
       });
     } catch (error) {
+      const shouldOfferMdshipInstall =
+        (error instanceof Error && /mdship|binary candidate/i.test(error.message))
+        || (
+          typeof error === 'object'
+          && error !== null
+          && (
+            (('runtimeKind' in error) && (error as { runtimeKind?: unknown }).runtimeKind === 'binaryMissing')
+            || (('runtimeCode' in error) && (error as { runtimeCode?: unknown }).runtimeCode === 'BRIDGE_BINARY_NOT_FOUND')
+          )
+        );
+
+      const installed = shouldOfferMdshipInstall
+        ? await maybeInstallManagedTools(
+            ['mdship'],
+            t('settings.runtime.installPromptMessage', {
+              names: getManagedToolLabel('mdship'),
+            }),
+          )
+        : false;
+      if (installed) {
+        try {
+          const rerun = await executeCheck();
+          if (rerun.report?.dependencies) {
+            applyDependencyPaths(rerun.report.dependencies);
+          }
+          await refreshManagedTools();
+          return;
+        } catch {
+          // fall through to standard error advice
+        }
+      }
+
       const advice = buildErrorAdvice({
         t,
         context: 'scan',
@@ -342,6 +683,28 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       }
     } finally {
       setIsOpeningLogDir(false);
+    }
+  };
+
+  const handlePickToolInstallRoot = async () => {
+    try {
+      const path = await pickDirectory();
+      if (!path) return;
+      setLocalSettings((previous) => ({
+        ...previous,
+        toolInstallLocation: 'custom',
+        toolInstallCustomRoot: path,
+      }));
+      await refreshManagedTools({
+        toolInstallLocation: 'custom',
+        toolInstallCustomRoot: path,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('settings.runtime.installRootPickFailedTitle'),
+        message: message || t('settings.runtime.installRootPickFailedMessage'),
+      });
     }
   };
 
@@ -599,6 +962,31 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
         );
 
+        const managedToolByName = new Map<string, ManagedRuntimeTool>(
+          managedTools.map((item) => [item.name, item]),
+        );
+        const orderedManagedTools: ManagedRuntimeTool[] = (
+          ['mdship', 'pandoc', 'typst'] as ManagedToolName[]
+        ).map<ManagedRuntimeTool>((name) =>
+          managedToolByName.get(name) || {
+            name,
+            label: getManagedToolLabel(name),
+            installed: false,
+            version: null,
+            binaryPath: null,
+            installDir: null,
+            managedRoot: null,
+            installLocation: null,
+            source: 'managed',
+            repo:
+              name === 'mdship'
+                ? 'zenor0/mdship'
+                : name === 'pandoc'
+                  ? 'jgm/pandoc'
+                  : 'typst/typst',
+          },
+        );
+
         return (
              <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 pb-6">
              <div className="flex items-center justify-between">
@@ -606,6 +994,166 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                  <Button size="sm" onClick={handleScanAll} isLoading={isScanningAll}>
                     <RefreshCcw className="w-3 h-3 mr-2" /> {t('settings.runtime.autoDetectAll')}
                  </Button>
+             </div>
+
+             <div className="space-y-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+               <div className="space-y-2">
+                 <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">
+                   {t('settings.runtime.installLocation')}
+                 </label>
+                 <Select
+                   value={localSettings.toolInstallLocation}
+                   onValueChange={(value) => handleChange('toolInstallLocation', value as ManagedToolInstallLocation)}
+                 >
+                   <SelectTrigger>
+                     <SelectValue />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="appData">{t('settings.runtime.installLocations.appData')}</SelectItem>
+                     <SelectItem value="userHome">{t('settings.runtime.installLocations.userHome')}</SelectItem>
+                     <SelectItem value="custom">{t('settings.runtime.installLocations.custom')}</SelectItem>
+                   </SelectContent>
+                 </Select>
+                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                   {t('settings.runtime.installLocationHint')}
+                 </p>
+               </div>
+
+               {localSettings.toolInstallLocation === 'custom' && (
+                 <div className="space-y-2">
+                   <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">
+                     {t('settings.runtime.customInstallRoot')}
+                   </label>
+                   <div className="flex gap-2">
+                     <Input
+                       type="text"
+                       value={localSettings.toolInstallCustomRoot}
+                       onChange={(event) => handleChange('toolInstallCustomRoot', event.target.value)}
+                       placeholder={t('settings.runtime.customInstallRootPlaceholder')}
+                       className="flex-1 font-mono bg-zinc-50 dark:bg-zinc-800"
+                     />
+                     <Button
+                       variant="secondary"
+                       size="sm"
+                       className="px-3"
+                       title={t('settings.actions.browse')}
+                       onClick={() => void handlePickToolInstallRoot()}
+                     >
+                       <FolderOpen className="w-4 h-4" />
+                     </Button>
+                   </div>
+                 </div>
+               )}
+             </div>
+
+             <div className="space-y-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+               <div className="flex items-center justify-between">
+                 <div>
+                   <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                     {t('settings.runtime.managedToolsTitle')}
+                   </h4>
+                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                     {t('settings.runtime.managedToolsDescription')}
+                   </p>
+                 </div>
+                 <Button
+                   variant="outline"
+                   size="sm"
+                   onClick={() => void refreshManagedTools()}
+                   isLoading={isRefreshingManagedTools}
+                 >
+                   <RefreshCcw className="w-3 h-3 mr-2" />
+                   {t('settings.runtime.refreshManagedTools')}
+                 </Button>
+               </div>
+
+               <div className="space-y-3">
+                 {orderedManagedTools.map((tool) => {
+                   const toolName = toManagedToolName(tool.name) || 'mdship';
+                   const isInstalling = installingToolNames.includes(tool.name);
+                   const progress = installProgressByTool[tool.name];
+                   const progressPercent = getProgressPercent(progress);
+                   return (
+                     <div
+                       key={tool.name}
+                       className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/60 px-4 py-3"
+                     >
+                       <div className="flex items-start justify-between gap-4">
+                         <div className="min-w-0 space-y-1">
+                           <div className="flex items-center gap-2">
+                             <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                               {getManagedToolLabel(toolName)}
+                             </span>
+                             <span
+                               className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                                 tool.installed
+                                   ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                                   : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                               }`}
+                             >
+                               {tool.installed
+                                 ? t('settings.runtime.managedStatusInstalled')
+                                 : t('settings.runtime.managedStatusMissing')}
+                             </span>
+                           </div>
+                           <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                             {tool.repo}
+                           </div>
+                           {tool.version && (
+                             <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                               {t('settings.runtime.managedVersionLabel')}: {tool.version}
+                             </div>
+                           )}
+                           {tool.binaryPath && (
+                             <div className="break-all font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                               {tool.binaryPath}
+                             </div>
+                           )}
+                           {progress && (
+                             <div className="pt-1">
+                               <div
+                                 className={`text-[11px] ${
+                                   progress.status === 'failed'
+                                     ? 'text-red-600 dark:text-red-400'
+                                     : progress.status === 'completed'
+                                       ? 'text-emerald-600 dark:text-emerald-400'
+                                       : 'text-zinc-500 dark:text-zinc-400'
+                                 }`}
+                               >
+                                 {formatManagedToolInstallProgressLine(t, progress)}
+                               </div>
+                               {progress.error && (
+                                 <div className="mt-1 line-clamp-2 text-[11px] text-red-600 dark:text-red-400">
+                                   {progress.error}
+                                 </div>
+                               )}
+                               {progressPercent !== null && (
+                                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                                   <div
+                                     className="h-full rounded-full bg-zinc-900 transition-[width] duration-200 dark:bg-zinc-100"
+                                     style={{ width: `${progressPercent}%` }}
+                                   />
+                                 </div>
+                               )}
+                             </div>
+                           )}
+                         </div>
+
+                         <Button
+                           variant={tool.installed ? 'outline' : 'primary'}
+                           size="sm"
+                           isLoading={isInstalling}
+                           onClick={() => void installManagedToolsFlow([toolName])}
+                         >
+                           {tool.installed
+                             ? t('settings.runtime.reinstallManagedTool')
+                             : t('settings.runtime.installManagedTool')}
+                         </Button>
+                       </div>
+                     </div>
+                   );
+                 })}
+               </div>
              </div>
 
              <div className="space-y-4">

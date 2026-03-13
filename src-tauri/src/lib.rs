@@ -17,6 +17,8 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             runtime::commands::detect_mdship_binaries,
+            runtime::commands::list_managed_runtime_tools,
+            runtime::commands::install_managed_runtime_tool,
             runtime::commands::create_mdship_workspace,
             runtime::commands::list_workspace_files,
             runtime::commands::read_workspace_text_file,
@@ -26,6 +28,7 @@ pub fn run() {
             runtime::commands::reveal_app_log_dir,
             runtime::commands::pick_markdown_file,
             runtime::commands::pick_asset_folder,
+            runtime::commands::pick_directory,
             runtime::commands::export_workspace_file,
             runtime::commands::export_workspace_directory,
             runtime::commands::run_mdship_command,

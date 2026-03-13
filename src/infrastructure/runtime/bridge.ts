@@ -1,4 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import {
+  ManagedToolInstallLocation,
+  ManagedToolName,
+} from '../../shared/types';
 import { sanitizeTerminalOutput } from './sanitize';
 
 export interface RuntimeStructuredError {
@@ -15,6 +20,59 @@ export interface CommandRequest {
   args: string[];
   cwd?: string;
   debugLogs?: boolean;
+  toolInstallLocation?: ManagedToolInstallLocation;
+  toolInstallCustomRoot?: string;
+}
+
+export interface ManagedToolConfig {
+  installLocation?: ManagedToolInstallLocation;
+  customRoot?: string;
+}
+
+export interface ManagedRuntimeTool {
+  name: ManagedToolName;
+  label: string;
+  installed: boolean;
+  version?: string | null;
+  binaryPath?: string | null;
+  installDir?: string | null;
+  managedRoot?: string | null;
+  installLocation?: ManagedToolInstallLocation | null;
+  source?: string | null;
+  repo: string;
+}
+
+export interface InstallManagedRuntimeToolRequest {
+  name: ManagedToolName;
+  config?: ManagedToolConfig;
+}
+
+export type ManagedToolInstallPhase =
+  | 'preparing'
+  | 'resolvingRelease'
+  | 'downloading'
+  | 'extracting'
+  | 'activating'
+  | 'completed'
+  | 'failed';
+
+export type ManagedToolInstallStatus = 'running' | 'completed' | 'failed';
+
+export interface ManagedToolInstallProgress {
+  operationId: string;
+  name: ManagedToolName;
+  label: string;
+  repo: string;
+  status: ManagedToolInstallStatus;
+  phase: ManagedToolInstallPhase;
+  message: string;
+  version?: string | null;
+  assetName?: string | null;
+  installLocation?: ManagedToolInstallLocation | null;
+  managedRoot?: string | null;
+  downloadedBytes?: number | null;
+  totalBytes?: number | null;
+  error?: string | null;
 }
 
 export interface CommandOutput {
@@ -81,6 +139,7 @@ export interface PickedAssetFolder {
 
 const DESKTOP_ONLY_ERROR = 'is only available in Tauri runtime.';
 const MAX_RUNTIME_LOG_PREVIEW = 4000;
+export const MANAGED_TOOL_INSTALL_PROGRESS_EVENT = 'managed-tool-install-progress';
 
 const truncateForLog = (value: string): string =>
   value.length > MAX_RUNTIME_LOG_PREVIEW
@@ -119,10 +178,71 @@ const invokeDesktop = async <T>(
 export const isDesktopRuntime = isDesktopRuntimeInternal;
 
 export const detectRuntimeBinaries = async (): Promise<string[]> => {
+  return detectRuntimeBinariesWithConfig();
+};
+
+export const detectRuntimeBinariesWithConfig = async (
+  config?: ManagedToolConfig,
+): Promise<string[]> => {
   if (!isDesktopRuntimeInternal()) {
     return [];
   }
-  return invoke<string[]>('detect_mdship_binaries');
+  return invoke<string[]>('detect_mdship_binaries', {
+    config: config
+      ? {
+          installLocation: config.installLocation || null,
+          customRoot: config.customRoot?.trim() || null,
+        }
+      : null,
+  });
+};
+
+export const listManagedRuntimeTools = async (
+  config?: ManagedToolConfig,
+): Promise<ManagedRuntimeTool[]> =>
+  invokeDesktop<ManagedRuntimeTool[]>(
+    'list_managed_runtime_tools',
+    {
+      config: config
+        ? {
+            installLocation: config.installLocation || null,
+            customRoot: config.customRoot?.trim() || null,
+          }
+        : null,
+    },
+    'listManagedRuntimeTools',
+  );
+
+export const installManagedRuntimeTool = async (
+  request: InstallManagedRuntimeToolRequest,
+): Promise<ManagedRuntimeTool> =>
+  invokeDesktop<ManagedRuntimeTool>(
+    'install_managed_runtime_tool',
+    {
+      request: {
+        name: request.name,
+        config: request.config
+          ? {
+              installLocation: request.config.installLocation || null,
+              customRoot: request.config.customRoot?.trim() || null,
+            }
+          : null,
+      },
+    },
+    'installManagedRuntimeTool',
+  );
+
+export const listenManagedToolInstallProgress = async (
+  handler: (progress: ManagedToolInstallProgress) => void,
+): Promise<UnlistenFn> => {
+  if (!isDesktopRuntimeInternal()) {
+    return () => {};
+  }
+
+  return listen<ManagedToolInstallProgress>(
+    MANAGED_TOOL_INSTALL_PROGRESS_EVENT,
+    (event) => handler(event.payload),
+  );
 };
 
 export const createWorkspace = async (
@@ -144,6 +264,9 @@ export const pickMarkdownFile = async (): Promise<PickedTextFile | null> =>
 
 export const pickAssetFolder = async (): Promise<PickedAssetFolder | null> =>
   invokeDesktop<PickedAssetFolder | null>('pick_asset_folder', undefined, 'pickAssetFolder');
+
+export const pickDirectory = async (): Promise<string | null> =>
+  invokeDesktop<string | null>('pick_directory', undefined, 'pickDirectory');
 
 export const openMainDevtools = async (): Promise<void> =>
   invokeDesktop<void>('open_main_devtools', undefined, 'openMainDevtools');
@@ -199,6 +322,10 @@ export const runCommand = async (request: CommandRequest): Promise<CommandOutput
         args: resolvedArgs,
         cwd: resolvedCwd,
         debugLogs,
+        managedToolConfig: {
+          installLocation: request.toolInstallLocation || null,
+          customRoot: request.toolInstallCustomRoot?.trim() || null,
+        },
       },
     },
     'runCommand',

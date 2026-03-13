@@ -37,6 +37,8 @@ export interface MissingAssetError {
 export type ThemeOption = 'light' | 'dark' | 'system';
 export type LanguageOption = 'system' | 'en' | 'zh' | 'ja';
 export type LogLevelOption = 'debug' | 'info' | 'warn' | 'error' | 'silent';
+export type ManagedToolName = 'mdship' | 'pandoc' | 'typst';
+export type ManagedToolInstallLocation = 'appData' | 'userHome' | 'custom';
 
 export interface DesktopSettings {
   // General
@@ -58,6 +60,8 @@ export interface DesktopSettings {
   typstPath: string;
   mermaidPath: string;
   pandocPath: string;
+  toolInstallLocation: ManagedToolInstallLocation;
+  toolInstallCustomRoot: string;
   enableGpuAcceleration: boolean;
 
   // CLI Preferences

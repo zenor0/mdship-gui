@@ -1,8 +1,15 @@
-import { DesktopSettings } from '../../shared/types';
+import {
+  DesktopSettings,
+  ManagedToolInstallLocation,
+  ManagedToolName,
+} from '../../shared/types';
 import { buildGlobalArgs } from './global-args';
 import {
-  detectRuntimeBinaries,
+  detectRuntimeBinariesWithConfig,
+  installManagedRuntimeTool,
   isDesktopRuntime,
+  listManagedRuntimeTools,
+  ManagedRuntimeTool,
   CommandOutput,
   RuntimeStructuredError,
   runCommand,
@@ -10,7 +17,13 @@ import {
 
 export type RuntimeSettings = Pick<
   DesktopSettings,
-  'mdshipPath' | 'cliConfigPath' | 'cliDebugMode' | 'cliLogLevel' | 'enableRuntimeCommandLogs'
+  | 'mdshipPath'
+  | 'cliConfigPath'
+  | 'cliDebugMode'
+  | 'cliLogLevel'
+  | 'enableRuntimeCommandLogs'
+  | 'toolInstallLocation'
+  | 'toolInstallCustomRoot'
 >;
 
 export interface RuntimeCheckDependency {
@@ -172,11 +185,26 @@ const truncateForLog = (value: string): string =>
     ? `${value.slice(0, MAX_LOG_TEXT_LENGTH)}...(truncated)`
     : value;
 
-const collectBinaryCandidates = async (preferredPath?: string): Promise<string[]> => {
+export interface ManagedToolRuntimeConfig {
+  installLocation?: ManagedToolInstallLocation;
+  customRoot?: string;
+}
+
+const toManagedToolRuntimeConfig = (
+  settings: Pick<DesktopSettings, 'toolInstallLocation' | 'toolInstallCustomRoot'>,
+): ManagedToolRuntimeConfig => ({
+  installLocation: settings.toolInstallLocation,
+  customRoot: settings.toolInstallCustomRoot.trim() || undefined,
+});
+
+const collectBinaryCandidates = async (
+  preferredPath?: string,
+  config?: ManagedToolRuntimeConfig,
+): Promise<string[]> => {
   const candidates: string[] = [];
   pushUnique(candidates, preferredPath);
 
-  const detected = await detectRuntimeBinaries();
+  const detected = await detectRuntimeBinariesWithConfig(config);
   for (const candidate of detected) {
     pushUnique(candidates, candidate);
   }
@@ -247,6 +275,7 @@ const probeBinaryCandidate = async (
 export const resolveBinaryPath = async (
   preferredPath?: string,
   debugLogs = false,
+  config?: ManagedToolRuntimeConfig,
 ): Promise<string> => {
   if (!isDesktopRuntime()) {
     throw new Error('resolveBinaryPath is only available in Tauri runtime.');
@@ -264,7 +293,7 @@ export const resolveBinaryPath = async (
   }
 
   const probePromise = (async () => {
-    const candidates = await collectBinaryCandidates(preferredPath);
+    const candidates = await collectBinaryCandidates(preferredPath, config);
     let lastError: unknown = null;
 
     for (const candidate of candidates) {
@@ -305,8 +334,9 @@ export const runRuntimeCommand = async ({
   }
 
   const preferredPath = normalizeCandidate(mdshipPath) || normalizeCandidate(settings.mdshipPath) || undefined;
+  const managedToolConfig = toManagedToolRuntimeConfig(settings);
   const resolvedMdshipPath = autoResolveBinary
-    ? await resolveBinaryPath(preferredPath, settings.enableRuntimeCommandLogs)
+    ? await resolveBinaryPath(preferredPath, settings.enableRuntimeCommandLogs, managedToolConfig)
     : (preferredPath || 'mdship');
 
   const globalArgs = buildGlobalArgs(settings);
@@ -319,6 +349,8 @@ export const runRuntimeCommand = async ({
     args: finalArgs,
     cwd,
     debugLogs: settings.enableRuntimeCommandLogs,
+    toolInstallLocation: settings.toolInstallLocation,
+    toolInstallCustomRoot: settings.toolInstallCustomRoot,
   });
 
   if (!output.ok) {
@@ -416,4 +448,21 @@ export const runProfiles = async ({
     args: ['profiles', '--format', 'json'],
     autoResolveBinary,
     includeGlobalArgs: true,
+  });
+
+export const getManagedTools = async (
+  settings: Pick<DesktopSettings, 'toolInstallLocation' | 'toolInstallCustomRoot'>,
+): Promise<ManagedRuntimeTool[]> =>
+  listManagedRuntimeTools(toManagedToolRuntimeConfig(settings));
+
+export const installManagedTool = async ({
+  settings,
+  name,
+}: {
+  settings: Pick<DesktopSettings, 'toolInstallLocation' | 'toolInstallCustomRoot'>;
+  name: ManagedToolName;
+}): Promise<ManagedRuntimeTool> =>
+  installManagedRuntimeTool({
+    name,
+    config: toManagedToolRuntimeConfig(settings),
   });

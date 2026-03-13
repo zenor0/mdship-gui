@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use tauri::{AppHandle, Manager};
 
@@ -9,8 +9,10 @@ use tauri::{AppHandle, Manager};
 use std::os::windows::process::CommandExt;
 
 use crate::runtime::binary;
+use crate::runtime::tooling;
 use crate::runtime::types::{
-    CreateWorkspaceOutput, CreateWorkspaceRequest, MdshipCommandOutput, MdshipCommandRequest,
+    CreateWorkspaceOutput, CreateWorkspaceRequest, InstallManagedRuntimeToolRequest,
+    ManagedRuntimeTool, ManagedToolConfig, MdshipCommandOutput, MdshipCommandRequest,
     MdshipStructuredError, PickedAssetFolder, PickedTextFile, WorkspaceFileEntry,
 };
 use crate::runtime::workspace;
@@ -200,6 +202,20 @@ fn configure_mdship_command(command: &mut Command) {
     }
 }
 
+fn prepend_paths_to_env(command: &mut Command, additional_paths: &[PathBuf]) -> Result<(), String> {
+    if additional_paths.is_empty() {
+        return Ok(());
+    }
+
+    let current_path = std::env::var_os("PATH").unwrap_or_default();
+    let mut merged_paths = additional_paths.to_vec();
+    merged_paths.extend(std::env::split_paths(&current_path));
+    let joined = std::env::join_paths(merged_paths)
+        .map_err(|err| format!("failed to compose PATH for managed tools: {err}"))?;
+    command.env("PATH", joined);
+    Ok(())
+}
+
 fn format_command_line(binary_path: &str, args: &[String]) -> String {
     fn quote_shell_arg(value: &str) -> String {
         if value.is_empty() {
@@ -264,8 +280,12 @@ fn reveal_path_in_system_file_manager(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn run_mdship_command_blocking(request: MdshipCommandRequest) -> MdshipCommandOutput {
+fn run_mdship_command_blocking(
+    app: AppHandle,
+    request: MdshipCommandRequest,
+) -> MdshipCommandOutput {
     let debug_logs = request.debug_logs;
+    let managed_tool_config = request.managed_tool_config.clone();
     let requested_binary_path = request
         .mdship_path
         .as_deref()
@@ -305,7 +325,23 @@ fn run_mdship_command_blocking(request: MdshipCommandRequest) -> MdshipCommandOu
         return make_failed_output(requested_binary_path, request.args, message, error);
     }
 
-    let binary_path = binary::resolve_binary_path(request.mdship_path.as_deref());
+    let managed_mdship_path =
+        match tooling::resolve_managed_tool_binary(&app, "mdship", managed_tool_config.as_ref()) {
+            Ok(value) => value,
+            Err(err) => {
+                let error = build_bridge_error(
+                    "BRIDGE_BINARY_RESOLUTION_FAILED",
+                    Some("binaryMissing"),
+                    err.clone(),
+                    None,
+                );
+                return make_failed_output(requested_binary_path, request.args, err, error);
+            }
+        };
+    let binary_path = binary::resolve_binary_path(
+        request.mdship_path.as_deref(),
+        managed_mdship_path.as_deref(),
+    );
     let mut command = Command::new(&binary_path);
     configure_mdship_command(&mut command);
     command.args(&request.args);
@@ -321,6 +357,25 @@ fn run_mdship_command_blocking(request: MdshipCommandRequest) -> MdshipCommandOu
         .filter(|value| !value.is_empty())
     {
         command.current_dir(cwd);
+    }
+
+    let managed_tool_paths =
+        match tooling::collect_managed_tool_bin_dirs(&app, managed_tool_config.as_ref()) {
+            Ok(value) => value,
+            Err(err) => {
+                let error =
+                    build_bridge_error("BRIDGE_MANAGED_TOOL_PATH_FAILED", None, err.clone(), None);
+                return make_failed_output(
+                    binary_path.display().to_string(),
+                    request.args,
+                    err,
+                    error,
+                );
+            }
+        };
+    if let Err(err) = prepend_paths_to_env(&mut command, &managed_tool_paths) {
+        let error = build_bridge_error("BRIDGE_MANAGED_TOOL_PATH_FAILED", None, err.clone(), None);
+        return make_failed_output(binary_path.display().to_string(), request.args, err, error);
     }
 
     if debug_logs {
@@ -414,7 +469,10 @@ fn run_mdship_command_blocking(request: MdshipCommandRequest) -> MdshipCommandOu
 }
 
 #[tauri::command]
-pub async fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandOutput {
+pub async fn run_mdship_command(
+    app: AppHandle,
+    request: MdshipCommandRequest,
+) -> MdshipCommandOutput {
     let requested_binary_path = request
         .mdship_path
         .as_deref()
@@ -424,7 +482,9 @@ pub async fn run_mdship_command(request: MdshipCommandRequest) -> MdshipCommandO
         .to_string();
     let requested_args = request.args.clone();
 
-    match tauri::async_runtime::spawn_blocking(move || run_mdship_command_blocking(request)).await {
+    match tauri::async_runtime::spawn_blocking(move || run_mdship_command_blocking(app, request))
+        .await
+    {
         Ok(output) => output,
         Err(err) => {
             let message = format!("mdship command task failed: {err}");
@@ -473,8 +533,31 @@ pub fn reveal_app_log_dir(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn detect_mdship_binaries() -> Vec<String> {
-    binary::detect_binaries()
+pub fn detect_mdship_binaries(
+    app: AppHandle,
+    config: Option<ManagedToolConfig>,
+) -> Result<Vec<String>, String> {
+    let mut managed_candidates = Vec::new();
+    if let Some(path) = tooling::resolve_managed_tool_binary(&app, "mdship", config.as_ref())? {
+        managed_candidates.push(path);
+    }
+    Ok(binary::detect_binaries(&managed_candidates))
+}
+
+#[tauri::command]
+pub fn list_managed_runtime_tools(
+    app: AppHandle,
+    config: Option<ManagedToolConfig>,
+) -> Result<Vec<ManagedRuntimeTool>, String> {
+    tooling::list_managed_tools(&app, config.as_ref())
+}
+
+#[tauri::command]
+pub fn install_managed_runtime_tool(
+    app: AppHandle,
+    request: InstallManagedRuntimeToolRequest,
+) -> Result<ManagedRuntimeTool, String> {
+    tooling::install_managed_tool(&app, &request)
 }
 
 #[tauri::command]
@@ -543,6 +626,12 @@ pub fn pick_asset_folder() -> Result<Option<PickedAssetFolder>, String> {
         path: path.display().to_string(),
         folder_name,
     }))
+}
+
+#[tauri::command]
+pub fn pick_directory() -> Result<Option<String>, String> {
+    let picked = rfd::FileDialog::new().pick_folder();
+    Ok(picked.map(|path| path.display().to_string()))
 }
 
 #[tauri::command]
