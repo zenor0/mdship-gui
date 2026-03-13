@@ -10,7 +10,7 @@ use crate::runtime::types::{
 };
 
 const TEXT_PREVIEW_LIMIT_BYTES: usize = 262_144;
-const BINARY_PREVIEW_LIMIT_BYTES: usize = 33_554_432;
+const BINARY_PREVIEW_LIMIT_BYTES: usize = 268_435_456;
 
 pub fn create_workspace(request: CreateWorkspaceRequest) -> Result<CreateWorkspaceOutput, String> {
     let CreateWorkspaceRequest {

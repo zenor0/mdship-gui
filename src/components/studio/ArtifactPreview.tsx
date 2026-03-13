@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileCode, FileQuestion, FolderOpen, Loader2 } from 'lucide-react';
 import { readWorkspaceFileBase64, readWorkspaceTextFile } from '../../infrastructure/runtime';
 import { ProjectFile } from '../../shared/types';
@@ -88,17 +88,33 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
   const kind = useMemo(() => inferPreviewKind(file, extension), [file, extension]);
 
   const [textContent, setTextContent] = useState<string | null>(null);
-  const [binaryDataUrl, setBinaryDataUrl] = useState<string | null>(null);
+  const [binaryObjectUrl, setBinaryObjectUrl] = useState<string | null>(null);
   const [docxHtml, setDocxHtml] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const binaryObjectUrlRef = useRef<string | null>(null);
+
+  const resetBinaryObjectUrl = () => {
+    if (binaryObjectUrlRef.current) {
+      URL.revokeObjectURL(binaryObjectUrlRef.current);
+      binaryObjectUrlRef.current = null;
+    }
+    setBinaryObjectUrl(null);
+  };
+
+  useEffect(() => () => {
+    if (binaryObjectUrlRef.current) {
+      URL.revokeObjectURL(binaryObjectUrlRef.current);
+      binaryObjectUrlRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
 
     const loadPreview = async () => {
       setTextContent(null);
-      setBinaryDataUrl(null);
+      resetBinaryObjectUrl();
       setDocxHtml(null);
       setError(null);
       setIsLoading(false);
@@ -147,9 +163,17 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
         setIsLoading(true);
         try {
           const base64Payload = await readWorkspaceFileBase64(absolutePath);
+          const mimeType = getMimeType(extension, kind);
+          const binaryBuffer = base64ToArrayBuffer(base64Payload);
+          const objectUrl = URL.createObjectURL(new Blob([binaryBuffer], { type: mimeType }));
           if (!isCancelled) {
-            const mimeType = getMimeType(extension, kind);
-            setBinaryDataUrl(`data:${mimeType};base64,${base64Payload}`);
+            if (binaryObjectUrlRef.current) {
+              URL.revokeObjectURL(binaryObjectUrlRef.current);
+            }
+            binaryObjectUrlRef.current = objectUrl;
+            setBinaryObjectUrl(objectUrl);
+          } else {
+            URL.revokeObjectURL(objectUrl);
           }
         } catch (loadError) {
           if (!isCancelled) {
@@ -245,15 +269,15 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     );
   }
 
-  if (kind === 'pdf' && binaryDataUrl) {
+  if (kind === 'pdf' && binaryObjectUrl) {
     return (
       <div className="w-full h-full bg-zinc-100 dark:bg-zinc-950">
-        <iframe title={file.name} src={binaryDataUrl} className="w-full h-full border-0" />
+        <iframe title={file.name} src={binaryObjectUrl} className="w-full h-full border-0" />
       </div>
     );
   }
 
-  if (kind === 'image' && binaryDataUrl) {
+  if (kind === 'image' && binaryObjectUrl) {
     return (
       <div className="w-full h-full bg-zinc-100 dark:bg-zinc-950 p-4 overflow-auto">
         <div
@@ -265,7 +289,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
             backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
           }}
         >
-          <img src={binaryDataUrl} alt={file.name} className="max-w-full max-h-full object-contain" />
+          <img src={binaryObjectUrl} alt={file.name} className="max-w-full max-h-full object-contain" />
         </div>
       </div>
     );
