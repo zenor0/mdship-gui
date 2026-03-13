@@ -66,7 +66,7 @@ const FileItem: React.FC<FileItemProps> = ({
   onDownload,
 }) => {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
   const isSelected = selectedId === file.id;
   const isFolder = file.type === 'folder';
 
