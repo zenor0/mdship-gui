@@ -231,11 +231,40 @@ const baseName = (value: string): string => {
   return parts[parts.length - 1] || '';
 };
 
-const toComparablePath = (value: string): string =>
-  normalizePath(value).replace(/^\.?\//, '').replace(/^\/+/, '');
+const toComparablePath = (value: string): string => {
+  const normalized = normalizePath(value).replace(/^\/+/, '');
+  const segments: string[] = [];
+
+  for (const rawSegment of normalized.split('/')) {
+    const segment = rawSegment.trim();
+    if (!segment || segment === '.') continue;
+    if (segment === '..') {
+      if (segments.length > 0 && segments[segments.length - 1] !== '..') {
+        segments.pop();
+      } else {
+        segments.push(segment);
+      }
+      continue;
+    }
+    segments.push(segment);
+  }
+
+  return segments.join('/');
+};
 
 const isExternalResourcePath = (value: string): boolean =>
   /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-z]:\//i.test(value);
+
+const decodePathIfEncoded = (value: string): string => {
+  if (!/%[0-9a-f]{2}/i.test(value)) {
+    return value;
+  }
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
 
 const extractMarkdownDestination = (value: string): string => {
   const trimmed = value.trim();
@@ -260,7 +289,8 @@ const normalizeResourceReference = (value: string): string => {
   const trimmed = extractMarkdownDestination(value).trim();
   if (!trimmed) return '';
 
-  const normalized = normalizePath(trimmed)
+  const decoded = decodePathIfEncoded(trimmed.replace(/^['"]|['"]$/g, ''));
+  const normalized = normalizePath(decoded)
     .replace(/[?#].*$/, '')
     .replace(/^<+|>+$/g, '')
     .trim();
@@ -275,8 +305,9 @@ const buildMarkdownResourceHints = (content: string): {
   byComparable: Map<string, MarkdownResourceHint>;
   byBaseName: Map<string, MarkdownResourceHint[]>;
 } => {
-  const mdImageRegex = /!\[.*?\]\((.*?)\)/g;
-  const htmlImageRegex = /<img.*?src=["'](.*?)["']/g;
+  const markdownInlineLinkRegex = /!?\[[^\]]*]\(([^)]+)\)/g;
+  const markdownRefDefinitionRegex = /^\s*\[[^\]]+]\s*:\s*(<?[^>\s]+>?)/g;
+  const htmlResourceRegex = /<(?:img|source|video|audio|a|link)[^>]*?(?:src|href)=["'](.*?)["']/gi;
   const all: MarkdownResourceHint[] = [];
   const byComparable = new Map<string, MarkdownResourceHint>();
   const byBaseName = new Map<string, MarkdownResourceHint[]>();
@@ -311,13 +342,18 @@ const buildMarkdownResourceHints = (content: string): {
   content.split('\n').forEach((line, index) => {
     let match: RegExpExecArray | null = null;
 
-    mdImageRegex.lastIndex = 0;
-    while ((match = mdImageRegex.exec(line)) !== null) {
+    markdownInlineLinkRegex.lastIndex = 0;
+    while ((match = markdownInlineLinkRegex.exec(line)) !== null) {
       registerHint(match[1], index, match[0]);
     }
 
-    htmlImageRegex.lastIndex = 0;
-    while ((match = htmlImageRegex.exec(line)) !== null) {
+    markdownRefDefinitionRegex.lastIndex = 0;
+    while ((match = markdownRefDefinitionRegex.exec(line)) !== null) {
+      registerHint(match[1], index, match[0]);
+    }
+
+    htmlResourceRegex.lastIndex = 0;
+    while ((match = htmlResourceRegex.exec(line)) !== null) {
       registerHint(match[1], index, match[0]);
     }
   });
@@ -367,21 +403,14 @@ const findBestMarkdownResourceHint = (
   }
 
   const resourceSegments = toPathSegments(comparablePath);
-  let bestCandidate: MarkdownResourceHint | undefined;
-  let bestScore = 0;
-  let hasTie = false;
+  let bestCandidate: MarkdownResourceHint | undefined = candidates[0];
+  let bestScore = countCommonTrailingSegments(resourceSegments, candidates[0].segments);
 
-  for (const candidate of candidates) {
+  for (const candidate of candidates.slice(1)) {
     const score = countCommonTrailingSegments(resourceSegments, candidate.segments);
     if (score > bestScore) {
       bestCandidate = candidate;
       bestScore = score;
-      hasTie = false;
-      continue;
-    }
-
-    if (score === bestScore) {
-      hasTie = true;
     }
   }
 
@@ -389,15 +418,12 @@ const findBestMarkdownResourceHint = (
     return undefined;
   }
 
-  if (bestScore > 1) {
+  if (bestScore > 0) {
     return bestCandidate;
   }
 
-  if (bestScore === 1 && candidates.length === 1 && !hasTie) {
-    return bestCandidate;
-  }
-
-  return undefined;
+  // Fall back to a same-file-name candidate so the UI can still navigate.
+  return candidates[0];
 };
 
 const fileToBase64 = async (file: File): Promise<string> => {
