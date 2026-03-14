@@ -7,6 +7,10 @@ const LazyPdfPreview = React.lazy(async () => {
   const module = await import('./PdfPreview');
   return { default: module.PdfPreview };
 });
+const LazyArtifactCodePreview = React.lazy(async () => {
+  const module = await import('./ArtifactCodePreview');
+  return { default: module.ArtifactCodePreview };
+});
 
 const TEXT_EXTENSIONS = new Set([
   'md',
@@ -15,6 +19,7 @@ const TEXT_EXTENSIONS = new Set([
   'text',
   'json',
   'typ',
+  'typst',
   'yaml',
   'yml',
   'bib',
@@ -116,12 +121,15 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     setBinaryObjectUrl(null);
   };
 
-  useEffect(() => () => {
-    if (binaryObjectUrlRef.current) {
-      URL.revokeObjectURL(binaryObjectUrlRef.current);
-      binaryObjectUrlRef.current = null;
-    }
-  }, []);
+  useEffect(
+    () => () => {
+      if (binaryObjectUrlRef.current) {
+        URL.revokeObjectURL(binaryObjectUrlRef.current);
+        binaryObjectUrlRef.current = null;
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     let isCancelled = false;
@@ -136,10 +144,11 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
 
       if (!file || file.type !== 'file') return;
 
-      const needsWorkspacePath = kind === 'pdf'
-        || kind === 'docx'
-        || kind === 'image'
-        || (kind === 'text' && typeof file.content !== 'string');
+      const needsWorkspacePath =
+        kind === 'pdf' ||
+        kind === 'docx' ||
+        kind === 'image' ||
+        (kind === 'text' && typeof file.content !== 'string');
       if (needsWorkspacePath && !absolutePath) {
         setError(t('artifactPreview.workspaceMissing'));
         return;
@@ -160,7 +169,9 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           }
         } catch (loadError) {
           if (!isCancelled) {
-            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadTextFailed'));
+            setError(
+              loadError instanceof Error ? loadError.message : t('artifactPreview.loadTextFailed'),
+            );
           }
         } finally {
           if (!isCancelled) {
@@ -181,7 +192,9 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           }
         } catch (loadError) {
           if (!isCancelled) {
-            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'));
+            setError(
+              loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'),
+            );
           }
         } finally {
           if (!isCancelled) {
@@ -211,7 +224,9 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           }
         } catch (loadError) {
           if (!isCancelled) {
-            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'));
+            setError(
+              loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'),
+            );
           }
         } finally {
           if (!isCancelled) {
@@ -229,10 +244,9 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           const base64Payload = await readWorkspaceFileBase64(absolutePath);
           const arrayBuffer = base64ToArrayBuffer(base64Payload);
           const mammothModule = await import('mammoth');
-          const convertToHtml = (
-            (mammothModule as { convertToHtml?: unknown }).convertToHtml
-            || (mammothModule as { default?: { convertToHtml?: unknown } }).default?.convertToHtml
-          );
+          const convertToHtml =
+            (mammothModule as { convertToHtml?: unknown }).convertToHtml ||
+            (mammothModule as { default?: { convertToHtml?: unknown } }).default?.convertToHtml;
           if (typeof convertToHtml !== 'function') {
             throw new Error('DOCX preview engine is unavailable.');
           }
@@ -242,7 +256,9 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
           }
         } catch (loadError) {
           if (!isCancelled) {
-            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'));
+            setError(
+              loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'),
+            );
           }
         } finally {
           if (!isCancelled) {
@@ -307,12 +323,12 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
   if (kind === 'pdf' && pdfData) {
     return (
       <Suspense
-        fallback={(
+        fallback={
           <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
             <Loader2 className="w-6 h-6 animate-spin mb-3" />
             <p className="text-sm">{t('artifactPreview.pdfLoading')}</p>
           </div>
-        )}
+        }
       >
         <LazyPdfPreview
           key={file.path}
@@ -336,13 +352,20 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
             backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
           }}
         >
-          <img src={binaryObjectUrl} alt={file.name} className="max-w-full max-h-full object-contain" />
+          <img
+            src={binaryObjectUrl}
+            alt={file.name}
+            className="max-w-full max-h-full object-contain"
+          />
         </div>
       </div>
     );
   }
 
   if (kind === 'text') {
+    const codePreviewContent = resolvedText || t('artifactPreview.emptyFile');
+    const codePreviewExtension = resolvedText ? extension : 'txt';
+
     return (
       <div className="h-full flex flex-col bg-white dark:bg-zinc-900">
         <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
@@ -351,9 +374,16 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
             {extension || t('artifactPreview.textType')}
           </span>
         </div>
-        <pre className="flex-1 p-6 font-mono text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap break-words overflow-auto leading-relaxed">
-          {resolvedText || t('artifactPreview.emptyFile')}
-        </pre>
+        <Suspense
+          fallback={
+            <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-white dark:bg-zinc-900">
+              <Loader2 className="w-6 h-6 animate-spin mb-3" />
+              <p className="text-sm">{t('artifactPreview.loading')}</p>
+            </div>
+          }
+        >
+          <LazyArtifactCodePreview content={codePreviewContent} extension={codePreviewExtension} />
+        </Suspense>
       </div>
     );
   }

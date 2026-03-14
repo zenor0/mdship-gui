@@ -437,7 +437,20 @@ fn read_file_preview(path: &Path) -> Result<String, String> {
 fn is_text_extension(extension: &str) -> bool {
     matches!(
         extension,
-        "md" | "markdown" | "json" | "txt" | "typ" | "yaml" | "yml" | "bib" | "log"
+        "md"
+            | "markdown"
+            | "json"
+            | "txt"
+            | "text"
+            | "typ"
+            | "typst"
+            | "yaml"
+            | "yml"
+            | "bib"
+            | "log"
+            | "csv"
+            | "tex"
+            | "toml"
     )
 }
 
