@@ -13,14 +13,22 @@ export const WizardStepper: React.FC<WizardStepperProps> = ({ status, onStepClic
 
   const steps = [
     { id: 'upload', label: t('wizard.upload'), states: [ProcessStatus.IDLE] },
-    { id: 'review', label: t('wizard.review'), states: [ProcessStatus.ANALYZING, ProcessStatus.MISSING_ASSETS] },
-    { id: 'result', label: t('wizard.result'), states: [ProcessStatus.PROCESSING, ProcessStatus.COMPLETED] },
+    {
+      id: 'review',
+      label: t('wizard.review'),
+      states: [ProcessStatus.ANALYZING, ProcessStatus.MISSING_ASSETS],
+    },
+    {
+      id: 'result',
+      label: t('wizard.result'),
+      states: [ProcessStatus.PROCESSING, ProcessStatus.COMPLETED],
+    },
   ];
 
   const getCurrentStepIndex = () => {
-    if (status === ProcessStatus.ERROR) return 1; 
-    return steps.findIndex(s => s.states.includes(status)) !== -1 
-      ? steps.findIndex(s => s.states.includes(status)) 
+    if (status === ProcessStatus.ERROR) return 1;
+    return steps.findIndex((s) => s.states.includes(status)) !== -1
+      ? steps.findIndex((s) => s.states.includes(status))
       : 2; // Default to Result (index 2)
   };
 
@@ -31,55 +39,62 @@ export const WizardStepper: React.FC<WizardStepperProps> = ({ status, onStepClic
       <div className="relative flex justify-between">
         {/* Connection Line Background */}
         <div className="absolute top-4 left-0 w-full h-[2px] bg-zinc-100 dark:bg-zinc-800 -z-10 -translate-y-1/2 rounded-full"></div>
-        
+
         {/* Active Progress Line */}
-        <div 
-            className="absolute top-4 left-0 h-[2px] bg-zinc-900 dark:bg-zinc-100 -z-10 -translate-y-1/2 rounded-full transition-all duration-500 ease-in-out"
-            style={{ width: `${(currentIdx / (steps.length - 1)) * 100}%` }}
+        <div
+          className="absolute top-4 left-0 h-[2px] bg-zinc-900 dark:bg-zinc-100 -z-10 -translate-y-1/2 rounded-full transition-all duration-500 ease-in-out"
+          style={{ width: `${(currentIdx / (steps.length - 1)) * 100}%` }}
         ></div>
 
         {steps.map((step, idx) => {
           const isCompleted = idx < currentIdx;
           const isCurrent = idx === currentIdx;
           const isPending = idx > currentIdx;
-          
+
           // Only allow clicking previous steps (like Upload) to go back
           const isClickable = idx < currentIdx || (idx === 0 && status !== ProcessStatus.IDLE);
 
           return (
-            <div 
-                key={step.id} 
-                onClick={() => isClickable && onStepClick(step.id)}
-                className={`
+            <div
+              key={step.id}
+              onClick={() => isClickable && onStepClick(step.id)}
+              className={`
                     flex flex-col items-center gap-2 px-2 bg-zinc-50 dark:bg-zinc-950
                     ${isClickable ? 'cursor-pointer group' : 'cursor-default'}
                 `}
             >
-              <div 
+              <div
                 className={`
                   w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-300 z-10
-                  ${isCompleted 
-                    ? 'bg-zinc-900 border-zinc-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900' 
-                    : ''}
-                  ${isCurrent 
-                    ? 'bg-white dark:bg-zinc-900 border-zinc-900 dark:border-zinc-100 text-zinc-900 dark:text-zinc-100 shadow-md scale-110' 
-                    : ''}
-                  ${isPending 
-                    ? 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-300 dark:text-zinc-700' 
-                    : ''}
+                  ${
+                    isCompleted
+                      ? 'bg-zinc-900 border-zinc-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
+                      : ''
+                  }
+                  ${
+                    isCurrent
+                      ? 'bg-white dark:bg-zinc-900 border-zinc-900 dark:border-zinc-100 text-zinc-900 dark:text-zinc-100 shadow-md scale-110'
+                      : ''
+                  }
+                  ${
+                    isPending
+                      ? 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-300 dark:text-zinc-700'
+                      : ''
+                  }
                   ${isClickable && !isCurrent ? 'group-hover:border-zinc-400 dark:group-hover:border-zinc-600' : ''}
                 `}
               >
                 {isCompleted ? (
                   <Check className="w-4 h-4" />
-                ) : isCurrent && (status === ProcessStatus.ANALYZING || status === ProcessStatus.PROCESSING) ? (
-                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : isCurrent &&
+                  (status === ProcessStatus.ANALYZING || status === ProcessStatus.PROCESSING) ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                   <span className="text-xs font-bold">{idx + 1}</span>
+                  <span className="text-xs font-bold">{idx + 1}</span>
                 )}
               </div>
-              
-              <span 
+
+              <span
                 className={`
                   text-xs font-medium transition-colors duration-300
                   ${isCurrent ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-400 dark:text-zinc-600'}

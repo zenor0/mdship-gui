@@ -34,9 +34,9 @@ export const formatManagedToolInstallProgressLine = (
     return formatManagedToolInstallPhase(t, 'completed');
   }
   if (
-    progress.phase === 'downloading'
-    && typeof progress.downloadedBytes === 'number'
-    && progress.downloadedBytes >= 0
+    progress.phase === 'downloading' &&
+    typeof progress.downloadedBytes === 'number' &&
+    progress.downloadedBytes >= 0
   ) {
     if (typeof progress.totalBytes === 'number' && progress.totalBytes > 0) {
       return `${phaseLabel}: ${formatBytes(progress.downloadedBytes)} / ${formatBytes(progress.totalBytes)}`;
@@ -57,17 +57,13 @@ export const buildManagedToolInstallFailureMessage = ({
 }): string => {
   const effectiveMessage = progress?.error?.trim() || fallbackMessage.trim();
   const lines = [
-    progress?.label
-      ? t('managedTools.failure.toolLabel', { name: progress.label })
-      : null,
+    progress?.label ? t('managedTools.failure.toolLabel', { name: progress.label }) : null,
     progress?.phase
       ? t('managedTools.failure.phaseLabel', {
           phase: formatManagedToolInstallPhase(t, progress.phase),
         })
       : null,
-    progress?.repo
-      ? t('managedTools.failure.repoLabel', { repo: progress.repo })
-      : null,
+    progress?.repo ? t('managedTools.failure.repoLabel', { repo: progress.repo }) : null,
     progress?.version
       ? t('managedTools.failure.versionLabel', { version: progress.version })
       : null,
@@ -82,7 +78,11 @@ export const buildManagedToolInstallFailureMessage = ({
   const advice: string[] = [];
   const lowered = effectiveMessage.toLowerCase();
 
-  if (/timed out|connection|network|tls|dns|download|github returned 4|github returned 5/.test(lowered)) {
+  if (
+    /timed out|connection|network|tls|dns|download|github returned 4|github returned 5/.test(
+      lowered,
+    )
+  ) {
     advice.push(t('managedTools.failureAdvice.network'));
   }
   if (/permission|access is denied|operation not permitted/.test(lowered)) {

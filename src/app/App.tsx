@@ -55,7 +55,9 @@ const App: React.FC = () => {
     root.classList.remove('light', 'dark');
 
     if (desktopSettings.theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light';
       root.classList.add(systemTheme);
     } else {
       root.classList.add(desktopSettings.theme);
@@ -80,12 +82,12 @@ const App: React.FC = () => {
 
   // Connect History Event Listener
   useEffect(() => {
-      const handleLoadHistory = () => {
-          // Mock loading a previous state
-          setIsHistoryOpen(false); 
-      };
-      window.addEventListener('load-history-demo', handleLoadHistory);
-      return () => window.removeEventListener('load-history-demo', handleLoadHistory);
+    const handleLoadHistory = () => {
+      // Mock loading a previous state
+      setIsHistoryOpen(false);
+    };
+    window.addEventListener('load-history-demo', handleLoadHistory);
+    return () => window.removeEventListener('load-history-demo', handleLoadHistory);
   }, []);
 
   const handleNavigateHome = async () => {
@@ -107,21 +109,21 @@ const App: React.FC = () => {
   };
 
   return (
-    <Layout 
+    <Layout
       onNavigateHome={() => {
         void handleNavigateHome();
       }}
       onOpenSettings={() => setShowSettings(true)}
       isHistoryOpen={isHistoryOpen}
-      onToggleHistory={() => setIsHistoryOpen(prev => !prev)}
+      onToggleHistory={() => setIsHistoryOpen((prev) => !prev)}
     >
-      <SettingsPanel 
-        isOpen={showSettings} 
-        onClose={() => setShowSettings(false)} 
+      <SettingsPanel
+        isOpen={showSettings}
+        onClose={() => setShowSettings(false)}
         settings={desktopSettings}
         onSave={setDesktopSettings}
       />
-      
+
       <div className="flex flex-col h-full">
         <div className="flex-1 overflow-hidden">
           <StudioView

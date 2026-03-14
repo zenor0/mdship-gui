@@ -66,4 +66,3 @@ export const CollapsibleText: React.FC<CollapsibleTextProps> = ({
     </div>
   );
 };
-

@@ -25,23 +25,30 @@ export const Layout: React.FC<LayoutProps> = ({
 
   return (
     <div className="h-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col overflow-hidden font-sans transition-colors duration-200 border border-zinc-200/80 dark:border-zinc-800 shadow-2xl">
-      
-      <TitleBar 
+      <TitleBar
         onNavigateHome={onNavigateHome}
-        onOpenSettings={onOpenSettings} 
+        onOpenSettings={onOpenSettings}
         onToggleHistory={onToggleHistory}
         isHistoryOpen={isHistoryOpen}
       />
 
       <div className="flex-1 relative overflow-hidden flex">
-        <Sheet open={isHistoryOpen} onOpenChange={(open) => open !== isHistoryOpen && onToggleHistory()}>
+        <Sheet
+          open={isHistoryOpen}
+          onOpenChange={(open) => open !== isHistoryOpen && onToggleHistory()}
+        >
           <SheetContent side="left" hideClose className="w-72 p-0">
             <SheetHeader className="border-b border-zinc-100 dark:border-zinc-800 px-4 py-3">
               <div className="flex items-center justify-between">
                 <SheetTitle className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-zinc-100">
                   <History className="w-4 h-4" /> {t('layout.recentPackages')}
                 </SheetTitle>
-                <Button variant="ghost" size="icon" onClick={onToggleHistory} className="h-7 w-7 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onToggleHistory}
+                  className="h-7 w-7 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
                   <X className="w-4 h-4" />
                 </Button>
               </div>
@@ -60,7 +67,9 @@ export const Layout: React.FC<LayoutProps> = ({
                     <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                       {t('layout.demoProjectName', { count: i })}
                     </span>
-                    <span className="text-[10px] text-zinc-400">{t('layout.hoursAgo', { count: i })}</span>
+                    <span className="text-[10px] text-zinc-400">
+                      {t('layout.hoursAgo', { count: i })}
+                    </span>
                   </div>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                     {t('layout.demoProjectPath', { count: i })}

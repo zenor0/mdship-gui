@@ -114,13 +114,13 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
   useEffect(() => {
     const hasProjectInProgress = Boolean(
-      mainFile
-      || bibFile
-      || workspaceDir
-      || mdContent.trim()
-      || assets.length > 0
-      || resources.length > 0
-      || projectFiles.length > 0,
+      mainFile ||
+      bibFile ||
+      workspaceDir ||
+      mdContent.trim() ||
+      assets.length > 0 ||
+      resources.length > 0 ||
+      projectFiles.length > 0,
     );
     onProjectActivityChange?.(hasProjectInProgress);
   }, [
@@ -163,12 +163,12 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
   useEffect(() => {
     if (
-      !mainFile
-      || !statusMessage
-      || showLoading
-      || Boolean(lastError)
-      || quietStatusMessages.has(statusMessage)
-      || statusMessage === lastStatusToastRef.current
+      !mainFile ||
+      !statusMessage ||
+      showLoading ||
+      Boolean(lastError) ||
+      quietStatusMessages.has(statusMessage) ||
+      statusMessage === lastStatusToastRef.current
     ) {
       return;
     }
@@ -217,41 +217,50 @@ export const StudioView: React.FC<StudioViewProps> = ({
     }
   }, []);
 
-  const handleFileReplace = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file || !replacingPath) return;
+  const handleFileReplace = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file || !replacingPath) return;
 
-    const nextAsset: FileAsset = {
-      id: Math.random().toString(36).slice(2, 11),
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      kind: 'file',
-      file,
-    };
+      const nextAsset: FileAsset = {
+        id: Math.random().toString(36).slice(2, 11),
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        kind: 'file',
+        file,
+      };
 
-    setAssets((previous) => [...previous, nextAsset]);
-    handleReplaceResource(replacingPath, nextAsset.id);
-    setReplacingPath(null);
-  }, [handleReplaceResource, replacingPath, setAssets]);
+      setAssets((previous) => [...previous, nextAsset]);
+      handleReplaceResource(replacingPath, nextAsset.id);
+      setReplacingPath(null);
+    },
+    [handleReplaceResource, replacingPath, setAssets],
+  );
 
-  const handleSelectResource = useCallback((resource: ResourceItem) => {
-    setSelectedResourcePath(resource.path);
-    if (resource.lineIndex < 0) return;
+  const handleSelectResource = useCallback(
+    (resource: ResourceItem) => {
+      setSelectedResourcePath(resource.path);
+      if (resource.lineIndex < 0) return;
 
-    if (mdPreviewRef.current) {
-      const lineElements = mdPreviewRef.current.querySelectorAll('.md-line');
-      const targetLine = lineElements[resource.lineIndex] as HTMLElement;
-      if (targetLine) {
-        targetLine.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (mdPreviewRef.current) {
+        const lineElements = mdPreviewRef.current.querySelectorAll('.md-line');
+        const targetLine = lineElements[resource.lineIndex] as HTMLElement;
+        if (targetLine) {
+          targetLine.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       }
-    }
-  }, [setSelectedResourcePath]);
+    },
+    [setSelectedResourcePath],
+  );
 
-  const handleBibSelect = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) setBibFile(file);
-  }, [setBibFile]);
+  const handleBibSelect = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (file) setBibFile(file);
+    },
+    [setBibFile],
+  );
 
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-black font-sans text-zinc-900 dark:text-zinc-100 overflow-hidden flex flex-col">
@@ -272,7 +281,13 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
       <input type="file" ref={replaceInputRef} className="hidden" onChange={handleFileReplace} />
 
-      <input type="file" ref={bibInputRef} className="hidden" accept=".bib" onChange={handleBibSelect} />
+      <input
+        type="file"
+        ref={bibInputRef}
+        className="hidden"
+        accept=".bib"
+        onChange={handleBibSelect}
+      />
 
       <div className="flex-1 relative overflow-hidden flex flex-col">
         <AnimatePresence mode="wait">
@@ -376,7 +391,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
                       handleSelectResource={handleSelectResource}
                       assets={assets}
                       handleAssetSelect={handleAssetSelect}
-                      onFolderSelectNative={desktopRuntime ? handlePickAssetFolderNative : undefined}
+                      onFolderSelectNative={
+                        desktopRuntime ? handlePickAssetFolderNative : undefined
+                      }
                       handleAssetRemove={handleAssetRemove}
                       setAssets={setAssets}
                       triggerReplace={triggerReplace}
@@ -445,7 +462,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
                         <>
                           <FileCode className="w-3.5 h-3.5 text-zinc-400" />
                           <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                            {selectedResultFile ? selectedResultFile.name : t('studio.outputPreview')}
+                            {selectedResultFile
+                              ? selectedResultFile.name
+                              : t('studio.outputPreview')}
                           </span>
                         </>
                       )}
@@ -466,10 +485,11 @@ export const StudioView: React.FC<StudioViewProps> = ({
                       >
                         {mdContent.split('\n').map((line, index) => {
                           const isSelected =
-                            selectedResourcePath
-                            && resources.some(
+                            selectedResourcePath &&
+                            resources.some(
                               (resource) =>
-                                resource.path === selectedResourcePath && resource.lineIndex === index,
+                                resource.path === selectedResourcePath &&
+                                resource.lineIndex === index,
                             );
                           return (
                             <div
@@ -483,7 +503,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
                               <span className="w-8 shrink-0 text-zinc-300 dark:text-zinc-700 select-none text-right pr-4 text-xs pt-0.5 font-mono opacity-50">
                                 {index + 1}
                               </span>
-                              <span className="whitespace-pre-wrap break-words flex-1">{line || ' '}</span>
+                              <span className="whitespace-pre-wrap break-words flex-1">
+                                {line || ' '}
+                              </span>
                             </div>
                           );
                         })}

@@ -69,7 +69,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const supportsProfile = convertTarget === 'pdf' || convertTarget === 'docx';
   const profileEnabled = supportsProfile && profiles.length > 0;
   const isFolderExport = convertTarget === 'packaged-folder';
-  const startButtonLabel = isFolderExport ? t('toolbar.exportPackagedFolder') : t('toolbar.startExport');
+  const startButtonLabel = isFolderExport
+    ? t('toolbar.exportPackagedFolder')
+    : t('toolbar.startExport');
   const targetLabelMap: Record<ConvertTarget, string> = {
     pdf: t('toolbar.targetPdf'),
     docx: t('toolbar.targetDocx'),
@@ -173,11 +175,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                         {currentTargetLabel}
                       </span>
                     </span>
-                    <ChevronDown className={`w-3 h-3 shrink-0 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown
+                      className={`w-3 h-3 shrink-0 transition-transform ${isConvertMenuOpen ? 'rotate-180' : ''}`}
+                    />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" sideOffset={0} className="w-64 rounded-t-none border-t-0 p-4 shadow-lg">
-                  <DropdownMenuLabel className="px-0 pb-2">{t('toolbar.convert')}</DropdownMenuLabel>
+                <DropdownMenuContent
+                  align="end"
+                  sideOffset={0}
+                  className="w-64 rounded-t-none border-t-0 p-4 shadow-lg"
+                >
+                  <DropdownMenuLabel className="px-0 pb-2">
+                    {t('toolbar.convert')}
+                  </DropdownMenuLabel>
 
                   <div className="space-y-3">
                     <div className="space-y-1">
@@ -194,7 +204,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                           <SelectItem value="docx">{t('toolbar.targetDocx')}</SelectItem>
                           <SelectItem value="html">{t('toolbar.targetHtml')}</SelectItem>
                           <SelectItem value="epub">{t('toolbar.targetEpub')}</SelectItem>
-                          <SelectItem value="packaged-folder">{t('toolbar.targetPackagedFolder')}</SelectItem>
+                          <SelectItem value="packaged-folder">
+                            {t('toolbar.targetPackagedFolder')}
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -251,8 +263,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
                     <div className="rounded-md border border-zinc-200 dark:border-zinc-700 px-3 py-2 flex items-center justify-between gap-3">
                       <div className="space-y-0.5">
-                        <p className="text-[11px] text-zinc-700 dark:text-zinc-300">{t('toolbar.askExportPath')}</p>
-                        <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{t('toolbar.askExportPathHint')}</p>
+                        <p className="text-[11px] text-zinc-700 dark:text-zinc-300">
+                          {t('toolbar.askExportPath')}
+                        </p>
+                        <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                          {t('toolbar.askExportPathHint')}
+                        </p>
                       </div>
                       <Switch
                         checked={exportWithDialog}

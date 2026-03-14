@@ -16,6 +16,7 @@ A lightweight React + Vite frontend prototype, now bootstrapped as a Tauri v2 de
 - Linux desktop build: install `webkit2gtk-4.1` development packages (for Ubuntu: `libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev`)
 
 Runtime note:
+
 - The desktop app can now fall back to managed runtime tools for `mdship`, `pandoc`, and `typst`.
 - If these binaries are missing, the GUI can prompt to download the latest supported release from GitHub and store it inside an app-managed tool directory.
 
@@ -58,6 +59,7 @@ make release-macos-arm64
 ```
 
 Notes:
+
 - Cross builds default to `--no-bundle` for portability.
 - To produce specific Linux bundles on cross builds, pass `CROSS_BUNDLES`, e.g. `make release-cross TARGET=x86_64-unknown-linux-gnu CROSS_BUNDLES=deb`.
 - `make release-windows-x64` now targets `x86_64-pc-windows-msvc` by default.

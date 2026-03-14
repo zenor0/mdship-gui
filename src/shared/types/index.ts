@@ -4,7 +4,7 @@ export enum ProcessStatus {
   MISSING_ASSETS = 'MISSING_ASSETS',
   PROCESSING = 'PROCESSING',
   COMPLETED = 'COMPLETED',
-  ERROR = 'ERROR'
+  ERROR = 'ERROR',
 }
 
 export type ViewState = 'GENERATOR' | 'HISTORY';
@@ -46,14 +46,14 @@ export interface DesktopSettings {
   language: LanguageOption;
   enableDebugPanel: boolean;
   enableRuntimeCommandLogs: boolean;
-  
+
   // Storage
   workspacePath: string;
   keepHistory: boolean;
   historyRetentionCount: number; // New
   maxCacheSizeMB: number; // Used for current usage display
   storageLimitGB: number; // New: Hard limit
-  
+
   // Runtime (External Tools)
   mdshipPath: string;
   latexPath: string;

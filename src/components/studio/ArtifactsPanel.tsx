@@ -18,32 +18,34 @@ export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
   selectedResultFile,
   workspaceDir,
   setSelectedResultFile,
-  showLoading
+  showLoading,
 }) => {
   const { t } = useTranslation();
 
   return (
-    <div 
+    <div
       className="absolute inset-0 w-full h-full bg-zinc-50/50 dark:bg-zinc-900 text-zinc-900 dark:text-white flex flex-col overflow-hidden"
       style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
     >
-      <motion.div 
+      <motion.div
         className="flex-1 flex flex-col overflow-hidden w-full h-full"
         animate={{
-          filter: showLoading ? 'blur(8px)' : 'blur(0px)'
+          filter: showLoading ? 'blur(8px)' : 'blur(0px)',
         }}
         transition={{ duration: 0.4 }}
       >
         <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2 bg-white dark:bg-zinc-900">
           <Package className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">{t('artifacts.title')}</span>
+          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+            {t('artifacts.title')}
+          </span>
         </div>
         <div className="flex-1 overflow-y-auto">
-          <FileExplorer 
-            files={projectFiles} 
-            selectedFileId={selectedResultFile?.id || null} 
+          <FileExplorer
+            files={projectFiles}
+            selectedFileId={selectedResultFile?.id || null}
             workspaceDir={workspaceDir}
-            onSelectFile={setSelectedResultFile} 
+            onSelectFile={setSelectedResultFile}
           />
         </div>
       </motion.div>

@@ -64,36 +64,38 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }, []);
 
-  const showConfirm = useCallback((options: ConfirmOptions): Promise<boolean> => (
-    new Promise((resolve) => {
-      setDialog({
-        type: 'confirm',
-        title: options.title,
-        message: options.message,
-        confirmText: options.confirmText || t('common.confirm'),
-        cancelText: options.cancelText || t('common.cancel'),
-        resolve,
-      });
-    })
-  ), [t]);
-
-  const showAlert = useCallback(async (options: AlertOptions): Promise<void> => {
-    await new Promise<boolean>((resolve) => {
-      setDialog({
-        type: 'alert',
-        title: options.title,
-        message: options.message,
-        confirmText: options.confirmText || t('common.ok'),
-        cancelText: '',
-        resolve,
-      });
-    });
-  }, [t]);
-
-  const contextValue = useMemo(
-    () => ({ showAlert, showConfirm }),
-    [showAlert, showConfirm],
+  const showConfirm = useCallback(
+    (options: ConfirmOptions): Promise<boolean> =>
+      new Promise((resolve) => {
+        setDialog({
+          type: 'confirm',
+          title: options.title,
+          message: options.message,
+          confirmText: options.confirmText || t('common.confirm'),
+          cancelText: options.cancelText || t('common.cancel'),
+          resolve,
+        });
+      }),
+    [t],
   );
+
+  const showAlert = useCallback(
+    async (options: AlertOptions): Promise<void> => {
+      await new Promise<boolean>((resolve) => {
+        setDialog({
+          type: 'alert',
+          title: options.title,
+          message: options.message,
+          confirmText: options.confirmText || t('common.ok'),
+          cancelText: '',
+          resolve,
+        });
+      });
+    },
+    [t],
+  );
+
+  const contextValue = useMemo(() => ({ showAlert, showConfirm }), [showAlert, showConfirm]);
 
   return (
     <DialogContext.Provider value={contextValue}>

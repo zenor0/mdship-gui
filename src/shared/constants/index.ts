@@ -27,7 +27,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   cliConvertPipeline: '',
   cliKeepIntermediateTypst: true,
   defaultBibliographyPath: '',
-  defaultTemplatePath: ''
+  defaultTemplatePath: '',
 };
 
 export const MOCK_MD_CONTENT = `
@@ -66,7 +66,7 @@ export const MOCK_PROJECT_STRUCTURE: ProjectFile[] = [
         name: 'output.pdf',
         type: 'file',
         extension: 'pdf',
-        path: '/output.pdf'
+        path: '/output.pdf',
       },
       {
         id: '2',
@@ -74,7 +74,7 @@ export const MOCK_PROJECT_STRUCTURE: ProjectFile[] = [
         type: 'file',
         extension: 'md',
         content: MOCK_MD_CONTENT,
-        path: '/source.md'
+        path: '/source.md',
       },
       {
         id: '3',
@@ -82,7 +82,7 @@ export const MOCK_PROJECT_STRUCTURE: ProjectFile[] = [
         type: 'file',
         extension: 'json',
         path: '/manifest.json',
-        content: `{\n  "version": "0.1.0",\n  "input": "/abs/source.md",\n  "document": "source.md",\n  "resources": [\n    {\n      "original": "./images/architecture.png",\n      "packaged": "assets/arch-hash.png",\n      "kind": "local",\n      "status": "ok"\n    }\n  ],\n  "citations": []\n}`
+        content: `{\n  "version": "0.1.0",\n  "input": "/abs/source.md",\n  "document": "source.md",\n  "resources": [\n    {\n      "original": "./images/architecture.png",\n      "packaged": "assets/arch-hash.png",\n      "kind": "local",\n      "status": "ok"\n    }\n  ],\n  "citations": []\n}`,
       },
       {
         id: '4',
@@ -95,17 +95,17 @@ export const MOCK_PROJECT_STRUCTURE: ProjectFile[] = [
             name: 'architecture.png',
             type: 'file',
             extension: 'png',
-            path: '/images/architecture.png'
+            path: '/images/architecture.png',
           },
           {
             id: '6',
             name: 'flow-v2.png',
             type: 'file',
             extension: 'png',
-            path: '/images/flow-v2.png'
-          }
-        ]
-      }
-    ]
-  }
+            path: '/images/flow-v2.png',
+          },
+        ],
+      },
+    ],
+  },
 ];

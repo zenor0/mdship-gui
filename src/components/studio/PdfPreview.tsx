@@ -19,20 +19,19 @@ import {
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { AnnotationMode, GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
+import {
+  EventBus,
+  PDFFindController,
+  PDFLinkService,
+  PDFViewer,
+} from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.mjs?url';
 import { exportWorkspaceFile, isDesktopRuntime } from '../../infrastructure/runtime';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import 'pdfjs-dist/legacy/web/pdf_viewer.css';
 import './pdf-preview.css';
 
@@ -77,14 +76,18 @@ interface ToolbarButtonProps {
   className?: string;
 }
 
-const buildClassName = (...parts: Array<string | false | null | undefined>): string => parts.filter(Boolean).join(' ');
+const buildClassName = (...parts: Array<string | false | null | undefined>): string =>
+  parts.filter(Boolean).join(' ');
 
 const clamp = (value: number, minimum: number, maximum: number): number =>
   Math.min(Math.max(value, minimum), maximum);
 
 const formatScaleNumericValue = (value: number): string => {
   const normalized = Math.round(value * 100) / 100;
-  return normalized.toString().replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  return normalized
+    .toString()
+    .replace(/\.0+$/, '')
+    .replace(/(\.\d*?)0+$/, '$1');
 };
 
 const resolveScaleValue = (scale: number, presetValue?: string): string => {
@@ -241,9 +244,7 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({ data, fileName, sourcePa
     }
 
     const parsedPage = Number.parseInt(pageInput, 10);
-    const nextPage = Number.isFinite(parsedPage)
-      ? clamp(parsedPage, 1, pagesCount)
-      : pageNumber;
+    const nextPage = Number.isFinite(parsedPage) ? clamp(parsedPage, 1, pagesCount) : pageNumber;
 
     setCurrentPage(nextPage);
   };
@@ -435,7 +436,9 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({ data, fileName, sourcePa
         }
 
         setIsLoading(false);
-        setError(loadError instanceof Error ? loadError.message : t('artifactPreview.pdfLoadFailed'));
+        setError(
+          loadError instanceof Error ? loadError.message : t('artifactPreview.pdfLoadFailed'),
+        );
       });
 
     return () => {
@@ -667,7 +670,10 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({ data, fileName, sourcePa
       <div className="pdfPreviewViewport">
         <div
           ref={containerRef}
-          className={buildClassName('pdfPreviewViewerContainer', isLoading && 'pointer-events-none')}
+          className={buildClassName(
+            'pdfPreviewViewerContainer',
+            isLoading && 'pointer-events-none',
+          )}
         >
           <div ref={viewerRef} className="pdfViewer" />
         </div>

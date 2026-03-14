@@ -53,12 +53,12 @@ const isCommandOutput = (value: unknown): value is CommandOutput => {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<CommandOutput>;
   return (
-    typeof candidate.ok === 'boolean'
-    && (typeof candidate.exitCode === 'number' || candidate.exitCode === null)
-    && typeof candidate.stdout === 'string'
-    && typeof candidate.stderr === 'string'
-    && typeof candidate.binaryPath === 'string'
-    && Array.isArray(candidate.args)
+    typeof candidate.ok === 'boolean' &&
+    (typeof candidate.exitCode === 'number' || candidate.exitCode === null) &&
+    typeof candidate.stdout === 'string' &&
+    typeof candidate.stderr === 'string' &&
+    typeof candidate.binaryPath === 'string' &&
+    Array.isArray(candidate.args)
   );
 };
 
@@ -66,9 +66,9 @@ const isRuntimeStructuredError = (value: unknown): value is RuntimeStructuredErr
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<RuntimeStructuredError>;
   return (
-    typeof candidate.source === 'string'
-    && typeof candidate.code === 'string'
-    && typeof candidate.message === 'string'
+    typeof candidate.source === 'string' &&
+    typeof candidate.code === 'string' &&
+    typeof candidate.message === 'string'
   );
 };
 
@@ -128,15 +128,17 @@ const classify = (raw: string): ErrorClassification => {
   const dependencyName = normalizeDependencyName(lowered);
 
   if (
-    dependencyName
-    && /(not found|no such file|cannot find|failed to run|executable file not found|missing)/i.test(lowered)
+    dependencyName &&
+    /(not found|no such file|cannot find|failed to run|executable file not found|missing)/i.test(
+      lowered,
+    )
   ) {
     return { kind: 'dependencyMissing', dependencyName };
   }
 
   if (
-    /failed to run/i.test(lowered)
-    && /(mdship|no such file|not found|cannot find|executable file not found)/i.test(lowered)
+    /failed to run/i.test(lowered) &&
+    /(mdship|no such file|not found|cannot find|executable file not found)/i.test(lowered)
   ) {
     return { kind: 'binaryMissing' };
   }
@@ -146,8 +148,8 @@ const classify = (raw: string): ErrorClassification => {
   }
 
   if (
-    /config/i.test(lowered)
-    && /(invalid|parse|yaml|json|unmarshal|decode|not found|no such file|cannot read)/i.test(lowered)
+    /config/i.test(lowered) &&
+    /(invalid|parse|yaml|json|unmarshal|decode|not found|no such file|cannot read)/i.test(lowered)
   ) {
     return { kind: 'configInvalid' };
   }
@@ -157,13 +159,15 @@ const classify = (raw: string): ErrorClassification => {
   }
 
   if (
-    /(input|document|file|path|workspace)/i.test(lowered)
-    && /(not found|no such file|cannot read|does not exist)/i.test(lowered)
+    /(input|document|file|path|workspace)/i.test(lowered) &&
+    /(not found|no such file|cannot read|does not exist)/i.test(lowered)
   ) {
     return { kind: 'fileMissing' };
   }
 
-  if (/unknown flag|invalid argument|flag needs an argument|invalid value|unsupported/i.test(lowered)) {
+  if (
+    /unknown flag|invalid argument|flag needs an argument|invalid value|unsupported/i.test(lowered)
+  ) {
     return { kind: 'flagInvalid' };
   }
 
@@ -203,7 +207,7 @@ export const buildErrorAdvice = ({
     ? classifyStructuredRuntimeError(structuredError)
     : undefined;
   const { kind, dependencyName } = structuredError
-    ? (structuredClassification || { kind: 'unknown' })
+    ? structuredClassification || { kind: 'unknown' }
     : classify(classifySource);
 
   const contextTitleKey = `errors.context.${context}.title`;
@@ -211,18 +215,20 @@ export const buildErrorAdvice = ({
   const title = contextTitle === contextTitleKey ? t('errors.context.generic.title') : contextTitle;
 
   const descriptionKey = `errors.kinds.${kind}.description`;
-  const description = t(descriptionKey, { dependency: dependencyName, path: mdshipPath || 'mdship' });
+  const description = t(descriptionKey, {
+    dependency: dependencyName,
+    path: mdshipPath || 'mdship',
+  });
   const fallbackDescription =
-    description === descriptionKey
-      ? t('errors.kinds.unknown.description')
-      : description;
+    description === descriptionKey ? t('errors.kinds.unknown.description') : description;
 
   const structuredFixes = (structuredError?.suggestions || [])
     .map((item) => sanitizeTerminalOutput(item))
     .filter((item) => item.trim().length > 0);
   const localizedFixes = buildFixList(t, kind, dependencyName);
-  const fixes = (structuredFixes.length > 0 ? structuredFixes : localizedFixes)
-    .map((item, index) => `${index + 1}. ${item}`);
+  const fixes = (structuredFixes.length > 0 ? structuredFixes : localizedFixes).map(
+    (item, index) => `${index + 1}. ${item}`,
+  );
   const rawSnippet = displayRaw.trim();
 
   const messageParts = [fallbackDescription];

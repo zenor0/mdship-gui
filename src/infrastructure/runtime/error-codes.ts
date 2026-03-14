@@ -56,9 +56,7 @@ const STRUCTURED_KIND_BY_CODE: Readonly<Record<string, RuntimeErrorKind>> = {
 const isKnownErrorKind = (value?: string | null): value is RuntimeErrorKind =>
   Boolean(value && KNOWN_ERROR_KINDS.includes(value as RuntimeErrorKind));
 
-const extractDependencyNameFromDetails = (
-  details: unknown,
-): RuntimeDependencyName | undefined => {
+const extractDependencyNameFromDetails = (details: unknown): RuntimeDependencyName | undefined => {
   if (!details || typeof details !== 'object') {
     return undefined;
   }
@@ -117,7 +115,7 @@ export const classifyStructuredRuntimeError = (
       kind: structuredKind,
       dependencyName:
         structuredKind === 'dependencyMissing'
-          ? (dependencyName || normalizeDependencyName(structuredError.message))
+          ? dependencyName || normalizeDependencyName(structuredError.message)
           : undefined,
     };
   }

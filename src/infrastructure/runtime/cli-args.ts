@@ -62,13 +62,7 @@ export const buildPackArgs = ({
   resourcePaths = [],
   resourceMaps = [],
 }: BuildPackArgsOptions): string[] => {
-  const args: string[] = [
-    'pack',
-    inputMarkdownPath,
-    '--out-dir',
-    outDir,
-    '--preflight',
-  ];
+  const args: string[] = ['pack', inputMarkdownPath, '--out-dir', outDir, '--preflight'];
 
   if (settings.cliPackStrict) {
     args.push('--strict');

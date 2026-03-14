@@ -58,13 +58,7 @@ const getFileIcon = (file: ProjectFile, isOpen: boolean): React.ReactNode => {
   return <File className="h-4 w-4 text-zinc-400" />;
 };
 
-const FileItem: React.FC<FileItemProps> = ({
-  file,
-  level,
-  selectedId,
-  onSelect,
-  onDownload,
-}) => {
+const FileItem: React.FC<FileItemProps> = ({ file, level, selectedId, onSelect, onDownload }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const isSelected = selectedId === file.id;
@@ -106,7 +100,11 @@ const FileItem: React.FC<FileItemProps> = ({
           >
             <span className="grid h-4 w-4 shrink-0 place-items-center text-zinc-500 dark:text-zinc-400">
               {isFolder ? (
-                isOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />
+                isOpen ? (
+                  <ChevronDown className="h-3 w-3" />
+                ) : (
+                  <ChevronRight className="h-3 w-3" />
+                )
               ) : null}
             </span>
             <span className="grid h-4 w-4 shrink-0 place-items-center">
@@ -121,11 +119,7 @@ const FileItem: React.FC<FileItemProps> = ({
         <ContextMenuContent className="w-52">
           <ContextMenuLabel className="truncate">{file.name}</ContextMenuLabel>
           <ContextMenuSeparator />
-          <ContextMenuItem
-            disabled={isFolder}
-            onSelect={handlePreview}
-            className="gap-2"
-          >
+          <ContextMenuItem disabled={isFolder} onSelect={handlePreview} className="gap-2">
             <Eye className="h-3.5 w-3.5" />
             {t('explorer.openPreview')}
           </ContextMenuItem>

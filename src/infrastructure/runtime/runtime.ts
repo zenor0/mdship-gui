@@ -1,8 +1,4 @@
-import {
-  DesktopSettings,
-  ManagedToolInstallLocation,
-  ManagedToolName,
-} from '../../shared/types';
+import { DesktopSettings, ManagedToolInstallLocation, ManagedToolName } from '../../shared/types';
 import { buildGlobalArgs } from './global-args';
 import {
   detectRuntimeBinariesWithConfig,
@@ -93,11 +89,12 @@ export class RuntimeCommandError extends Error {
     cwd,
     fallbackMessage,
   }: RuntimeCommandErrorOptions) {
-    const preferredMessage = output.error?.message?.trim()
-      || output.stderr.trim()
-      || output.stdout.trim()
-      || fallbackMessage
-      || 'mdship command failed';
+    const preferredMessage =
+      output.error?.message?.trim() ||
+      output.stderr.trim() ||
+      output.stdout.trim() ||
+      fallbackMessage ||
+      'mdship command failed';
     super(preferredMessage);
     this.name = 'RuntimeCommandError';
     this.output = output;
@@ -230,11 +227,7 @@ const mergeArgsWithGlobalFlags = (args: string[], globalArgs: string[]): string[
     return [...args, ...globalArgs];
   }
 
-  return [
-    ...args.slice(0, passthroughIndex),
-    ...globalArgs,
-    ...args.slice(passthroughIndex),
-  ];
+  return [...args.slice(0, passthroughIndex), ...globalArgs, ...args.slice(passthroughIndex)];
 };
 
 const quoteShellArg = (value: string): string => {
@@ -248,10 +241,7 @@ const quoteShellArg = (value: string): string => {
 const formatCommandLine = (binaryPath: string, args: string[]): string =>
   [binaryPath, ...args].map((item) => quoteShellArg(item)).join(' ');
 
-const probeBinaryCandidate = async (
-  candidate: string,
-  debugLogs: boolean,
-): Promise<string> => {
+const probeBinaryCandidate = async (candidate: string, debugLogs: boolean): Promise<string> => {
   const output = await runCommand({
     mdshipPath: candidate,
     args: ['check', '--help'],
@@ -333,16 +323,15 @@ export const runRuntimeCommand = async ({
     throw new Error('runRuntimeCommand is only available in Tauri runtime.');
   }
 
-  const preferredPath = normalizeCandidate(mdshipPath) || normalizeCandidate(settings.mdshipPath) || undefined;
+  const preferredPath =
+    normalizeCandidate(mdshipPath) || normalizeCandidate(settings.mdshipPath) || undefined;
   const managedToolConfig = toManagedToolRuntimeConfig(settings);
   const resolvedMdshipPath = autoResolveBinary
     ? await resolveBinaryPath(preferredPath, settings.enableRuntimeCommandLogs, managedToolConfig)
-    : (preferredPath || 'mdship');
+    : preferredPath || 'mdship';
 
   const globalArgs = buildGlobalArgs(settings);
-  const finalArgs = includeGlobalArgs
-    ? mergeArgsWithGlobalFlags(args, globalArgs)
-    : [...args];
+  const finalArgs = includeGlobalArgs ? mergeArgsWithGlobalFlags(args, globalArgs) : [...args];
 
   const output = await runCommand({
     mdshipPath: resolvedMdshipPath,
@@ -452,8 +441,7 @@ export const runProfiles = async ({
 
 export const getManagedTools = async (
   settings: Pick<DesktopSettings, 'toolInstallLocation' | 'toolInstallCustomRoot'>,
-): Promise<ManagedRuntimeTool[]> =>
-  listManagedRuntimeTools(toManagedToolRuntimeConfig(settings));
+): Promise<ManagedRuntimeTool[]> => listManagedRuntimeTools(toManagedToolRuntimeConfig(settings));
 
 export const installManagedTool = async ({
   settings,

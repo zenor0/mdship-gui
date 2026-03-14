@@ -1,9 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import {
-  ManagedToolInstallLocation,
-  ManagedToolName,
-} from '../../shared/types';
+import { ManagedToolInstallLocation, ManagedToolName } from '../../shared/types';
 import { sanitizeTerminalOutput } from './sanitize';
 
 export interface RuntimeStructuredError {
@@ -239,9 +236,8 @@ export const listenManagedToolInstallProgress = async (
     return () => {};
   }
 
-  return listen<ManagedToolInstallProgress>(
-    MANAGED_TOOL_INSTALL_PROGRESS_EVENT,
-    (event) => handler(event.payload),
+  return listen<ManagedToolInstallProgress>(MANAGED_TOOL_INSTALL_PROGRESS_EVENT, (event) =>
+    handler(event.payload),
   );
 };
 

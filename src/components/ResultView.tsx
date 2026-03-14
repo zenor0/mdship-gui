@@ -24,56 +24,55 @@ interface ResultViewProps {
 export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isLoading }) => {
   const { t } = useTranslation();
   const [selectedFile, setSelectedFile] = useState<ProjectFile | null>(
-    files[0]?.children?.find(f => f.extension === 'pdf') || null
+    files[0]?.children?.find((f) => f.extension === 'pdf') || null,
   );
 
   // If loading, render skeleton
   if (isLoading) {
     return (
-        <div className="flex flex-col h-full bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden animate-pulse">
-            <div className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900"></div>
-            <div className="flex flex-1 overflow-hidden">
-                <div className="w-[280px] border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 space-y-3">
-                     <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-1/2 mb-4"></div>
-                     <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-full"></div>
-                     <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-3/4"></div>
-                     <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-4/5"></div>
-                </div>
-                <div className="flex-1 bg-white dark:bg-zinc-900 p-8 flex items-center justify-center">
-                    <div className="flex flex-col items-center gap-4">
-                        <div className="w-8 h-8 border-2 border-zinc-900 dark:border-zinc-100 border-t-transparent rounded-full animate-spin"></div>
-                        <p className="text-zinc-500 font-medium">{t('resultView.buildingPackage')}</p>
-                    </div>
-                </div>
+      <div className="flex flex-col h-full bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden animate-pulse">
+        <div className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900"></div>
+        <div className="flex flex-1 overflow-hidden">
+          <div className="w-[280px] border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 space-y-3">
+            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-1/2 mb-4"></div>
+            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-full"></div>
+            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-3/4"></div>
+            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-4/5"></div>
+          </div>
+          <div className="flex-1 bg-white dark:bg-zinc-900 p-8 flex items-center justify-center">
+            <div className="flex flex-col items-center gap-4">
+              <div className="w-8 h-8 border-2 border-zinc-900 dark:border-zinc-100 border-t-transparent rounded-full animate-spin"></div>
+              <p className="text-zinc-500 font-medium">{t('resultView.buildingPackage')}</p>
             </div>
+          </div>
         </div>
+      </div>
     );
   }
 
   // Calculate stats
   const fileCount = files[0]?.children?.length || 0;
   // Mock size calculation
-  const totalSize = "4.2 MB"; 
+  const totalSize = '4.2 MB';
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden animate-in fade-in zoom-in-95 duration-300">
-      
       {/* Result Toolbar */}
       <div className="h-14 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between px-4 bg-zinc-50/50 dark:bg-zinc-900">
         <div className="flex items-center gap-4">
-           <div className="flex items-center gap-2 text-green-600 dark:text-green-500">
-              <PackageCheck className="w-5 h-5" />
-              <span className="font-semibold text-sm">{t('resultView.packageReady')}</span>
-           </div>
-           <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-700"></div>
-           <div className="text-xs text-zinc-500 dark:text-zinc-400 flex gap-3">
-              <span>{t('resultView.filesCount', { count: fileCount })}</span>
-              <span>{totalSize}</span>
-           </div>
+          <div className="flex items-center gap-2 text-green-600 dark:text-green-500">
+            <PackageCheck className="w-5 h-5" />
+            <span className="font-semibold text-sm">{t('resultView.packageReady')}</span>
+          </div>
+          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-700"></div>
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 flex gap-3">
+            <span>{t('resultView.filesCount', { count: fileCount })}</span>
+            <span>{totalSize}</span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
-           {/* Convert Dropdown */}
+          {/* Convert Dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="gap-2">
@@ -97,31 +96,34 @@ export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isL
             </DropdownMenuContent>
           </DropdownMenu>
 
-           <Button variant="primary" size="sm" className="gap-2">
-              <Archive className="w-4 h-4" />
-              {t('resultView.downloadZip')}
-           </Button>
+          <Button variant="primary" size="sm" className="gap-2">
+            <Archive className="w-4 h-4" />
+            {t('resultView.downloadZip')}
+          </Button>
 
-           <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-700 mx-1"></div>
+          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-700 mx-1"></div>
 
-           <Button variant="ghost" size="sm" onClick={onNewProject} title={t('resultView.newProject')}>
-              <RotateCcw className="w-4 h-4" />
-           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onNewProject}
+            title={t('resultView.newProject')}
+          >
+            <RotateCcw className="w-4 h-4" />
+          </Button>
         </div>
       </div>
 
       {/* Main Content Split Pane */}
       <ResizablePanel
         left={
-           <FileExplorer 
-              files={files} 
-              selectedFileId={selectedFile?.id || null} 
-              onSelectFile={setSelectedFile} 
-           />
+          <FileExplorer
+            files={files}
+            selectedFileId={selectedFile?.id || null}
+            onSelectFile={setSelectedFile}
+          />
         }
-        right={
-           <Previewer file={selectedFile} />
-        }
+        right={<Previewer file={selectedFile} />}
       />
     </div>
   );
