@@ -1,8 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { FileCode, FileQuestion, FolderOpen, Loader2 } from 'lucide-react';
 import { readWorkspaceFileBase64, readWorkspaceTextFile } from '../../infrastructure/runtime';
 import { ProjectFile } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
+const LazyPdfPreview = React.lazy(async () => {
+  const module = await import('./PdfPreview');
+  return { default: module.PdfPreview };
+});
 
 const TEXT_EXTENSIONS = new Set([
   'md',
@@ -82,12 +86,22 @@ const base64ToArrayBuffer = (base64Payload: string): ArrayBuffer => {
   return bytes.buffer;
 };
 
+const base64ToUint8Array = (base64Payload: string): Uint8Array =>
+  new Uint8Array(base64ToArrayBuffer(base64Payload));
+
 export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspaceDir }) => {
   const { t } = useTranslation();
   const extension = useMemo(() => normalizeExtension(file), [file]);
   const kind = useMemo(() => inferPreviewKind(file, extension), [file, extension]);
+  const absolutePath = useMemo(() => {
+    if (!file || file.type !== 'file' || !workspaceDir) {
+      return null;
+    }
+    return toAbsolutePath(workspaceDir, file.path);
+  }, [file, workspaceDir]);
 
   const [textContent, setTextContent] = useState<string | null>(null);
+  const [pdfData, setPdfData] = useState<Uint8Array | null>(null);
   const [binaryObjectUrl, setBinaryObjectUrl] = useState<string | null>(null);
   const [docxHtml, setDocxHtml] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -114,6 +128,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
 
     const loadPreview = async () => {
       setTextContent(null);
+      setPdfData(null);
       resetBinaryObjectUrl();
       setDocxHtml(null);
       setError(null);
@@ -125,12 +140,10 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
         || kind === 'docx'
         || kind === 'image'
         || (kind === 'text' && typeof file.content !== 'string');
-      if (needsWorkspacePath && !workspaceDir) {
+      if (needsWorkspacePath && !absolutePath) {
         setError(t('artifactPreview.workspaceMissing'));
         return;
       }
-
-      const absolutePath = workspaceDir ? toAbsolutePath(workspaceDir, file.path) : null;
 
       if (kind === 'text') {
         if (typeof file.content === 'string') {
@@ -157,7 +170,28 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
         return;
       }
 
-      if (kind === 'pdf' || kind === 'image') {
+      if (kind === 'pdf') {
+        if (!absolutePath) return;
+
+        setIsLoading(true);
+        try {
+          const base64Payload = await readWorkspaceFileBase64(absolutePath);
+          if (!isCancelled) {
+            setPdfData(base64ToUint8Array(base64Payload));
+          }
+        } catch (loadError) {
+          if (!isCancelled) {
+            setError(loadError instanceof Error ? loadError.message : t('artifactPreview.loadFileFailed'));
+          }
+        } finally {
+          if (!isCancelled) {
+            setIsLoading(false);
+          }
+        }
+        return;
+      }
+
+      if (kind === 'image') {
         if (!absolutePath) return;
 
         setIsLoading(true);
@@ -184,6 +218,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
             setIsLoading(false);
           }
         }
+        return;
       }
 
       if (kind === 'docx') {
@@ -222,7 +257,7 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     return () => {
       isCancelled = true;
     };
-  }, [extension, file, kind, t, workspaceDir]);
+  }, [absolutePath, extension, file, kind, t]);
 
   const resolvedText = useMemo(() => {
     const rawText = textContent ?? file?.content ?? '';
@@ -269,11 +304,23 @@ export const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ file, workspac
     );
   }
 
-  if (kind === 'pdf' && binaryObjectUrl) {
+  if (kind === 'pdf' && pdfData) {
     return (
-      <div className="w-full h-full bg-zinc-100 dark:bg-zinc-950">
-        <iframe title={file.name} src={binaryObjectUrl} className="w-full h-full border-0" />
-      </div>
+      <Suspense
+        fallback={(
+          <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
+            <Loader2 className="w-6 h-6 animate-spin mb-3" />
+            <p className="text-sm">{t('artifactPreview.pdfLoading')}</p>
+          </div>
+        )}
+      >
+        <LazyPdfPreview
+          key={file.path}
+          data={pdfData}
+          fileName={file.name}
+          sourcePath={absolutePath}
+        />
+      </Suspense>
     );
   }
 

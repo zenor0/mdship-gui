@@ -1,0 +1,67 @@
+.pdfPreviewShell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.pdfPreviewViewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #d0d0d4;
+}
+
+.dark .pdfPreviewViewport {
+  background: #1c1c1f;
+}
+
+.pdfPreviewViewerContainer {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 16px 0 24px;
+  background: #d0d0d4;
+}
+
+.dark .pdfPreviewViewerContainer {
+  background: #1c1c1f;
+}
+
+.pdfPreviewViewerContainer .pdfViewer {
+  padding-bottom: 24px;
+}
+
+.pdfPreviewViewerContainer .pdfViewer .page {
+  margin-inline: auto;
+}
+
+.pdfPreviewPlaceholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: #5f6570;
+}
+
+.pdfPreviewViewport > .pdfPreviewPlaceholder {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.dark .pdfPreviewPlaceholder {
+  color: #c9cdd6;
+}
+
+.pdfPreviewPlaceholderError {
+  color: #b42318;
+}
+
+.dark .pdfPreviewPlaceholderError {
+  color: #ff8a7a;
+}
