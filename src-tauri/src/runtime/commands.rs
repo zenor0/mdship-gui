@@ -573,9 +573,10 @@ pub fn install_managed_runtime_tool(
 
 #[tauri::command]
 pub fn create_mdship_workspace(
+    app: AppHandle,
     request: CreateWorkspaceRequest,
 ) -> Result<CreateWorkspaceOutput, String> {
-    workspace::create_workspace(request)
+    workspace::create_workspace(&app, request)
 }
 
 #[tauri::command]

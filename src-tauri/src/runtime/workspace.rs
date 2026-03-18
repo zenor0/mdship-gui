@@ -4,6 +4,7 @@ use rfd::FileDialog;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Manager};
 
 use crate::runtime::types::{
     CreateWorkspaceOutput, CreateWorkspaceRequest, WorkspaceAssetPath, WorkspaceFileEntry,
@@ -11,8 +12,12 @@ use crate::runtime::types::{
 
 const TEXT_PREVIEW_LIMIT_BYTES: usize = 262_144;
 const BINARY_PREVIEW_LIMIT_BYTES: usize = 268_435_456;
+const WORKSPACES_DIR_NAME: &str = "workspaces";
 
-pub fn create_workspace(request: CreateWorkspaceRequest) -> Result<CreateWorkspaceOutput, String> {
+pub fn create_workspace(
+    app: &AppHandle,
+    request: CreateWorkspaceRequest,
+) -> Result<CreateWorkspaceOutput, String> {
     let CreateWorkspaceRequest {
         project_name,
         markdown_file_name,
@@ -23,12 +28,7 @@ pub fn create_workspace(request: CreateWorkspaceRequest) -> Result<CreateWorkspa
     } = request;
 
     let project_name = sanitize_project_name(project_name.as_deref().unwrap_or("project"));
-    let unique_suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_millis())
-        .unwrap_or(0);
-    let workspace_dir =
-        std::env::temp_dir().join(format!("mdship-gui-{project_name}-{unique_suffix}"));
+    let workspace_dir = create_workspace_dir(app, &project_name)?;
 
     let input_dir = workspace_dir.join("input");
     let assets_dir = workspace_dir.join("assets");
@@ -106,6 +106,50 @@ pub fn create_workspace(request: CreateWorkspaceRequest) -> Result<CreateWorkspa
         assets_dir: assets_dir.display().to_string(),
         asset_paths,
     })
+}
+
+fn create_workspace_dir(app: &AppHandle, project_name: &str) -> Result<PathBuf, String> {
+    let workspaces_root = app
+        .path()
+        .app_cache_dir()
+        .map_err(|err| format!("failed to resolve app cache dir: {err}"))?
+        .join(WORKSPACES_DIR_NAME);
+    fs::create_dir_all(&workspaces_root).map_err(|err| {
+        format!(
+            "failed to create workspaces root {}: {err}",
+            workspaces_root.display()
+        )
+    })?;
+
+    let unique_suffix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis())
+        .unwrap_or(0);
+    let base_name = format!("{}-{}", project_name, unique_suffix);
+
+    for index in 0..1000 {
+        let directory_name = if index == 0 {
+            base_name.clone()
+        } else {
+            format!("{base_name}-{index}")
+        };
+        let candidate = workspaces_root.join(directory_name);
+        if candidate.exists() {
+            continue;
+        }
+        fs::create_dir(&candidate).map_err(|err| {
+            format!(
+                "failed to create workspace directory {}: {err}",
+                candidate.display()
+            )
+        })?;
+        return Ok(candidate);
+    }
+
+    Err(format!(
+        "failed to allocate workspace directory under {}",
+        workspaces_root.display()
+    ))
 }
 
 pub fn list_workspace_files(root_dir: &str) -> Result<Vec<WorkspaceFileEntry>, String> {

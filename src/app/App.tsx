@@ -8,25 +8,22 @@ import i18n, { resolveLanguagePreference } from '../shared/i18n';
 import { useTranslation } from 'react-i18next';
 import { useDialog } from '../components/DialogProvider';
 import { isDesktopRuntime, loadAppSettings, saveAppSettings } from '../infrastructure/runtime';
-import {
-  DESKTOP_SETTINGS_STORAGE_KEY,
-  normalizeDesktopSettings,
-  parseDesktopSettingsJson,
-} from '../shared/desktop-settings';
+import { DESKTOP_SETTINGS_STORAGE_KEY, normalizeDesktopSettings } from '../shared/desktop-settings';
 
 const App: React.FC = () => {
   const { t } = useTranslation();
   const { showConfirm } = useDialog();
 
-  const readLegacySettings = (): DesktopSettings | null => {
+  const loadWebSettings = (): DesktopSettings => {
     try {
-      return parseDesktopSettingsJson(window.localStorage.getItem(DESKTOP_SETTINGS_STORAGE_KEY));
+      const raw = window.localStorage.getItem(DESKTOP_SETTINGS_STORAGE_KEY);
+      return raw ? normalizeDesktopSettings(JSON.parse(raw)) : DEFAULT_DESKTOP_SETTINGS;
     } catch {
-      return null;
+      return DEFAULT_DESKTOP_SETTINGS;
     }
   };
 
-  const persistLegacySettings = (settings: DesktopSettings): void => {
+  const saveWebSettings = (settings: DesktopSettings): void => {
     try {
       window.localStorage.setItem(DESKTOP_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     } catch {
@@ -34,19 +31,11 @@ const App: React.FC = () => {
     }
   };
 
-  const clearLegacySettings = (): void => {
-    try {
-      window.localStorage.removeItem(DESKTOP_SETTINGS_STORAGE_KEY);
-    } catch {
-      // Ignore localStorage cleanup failures.
-    }
-  };
-
   // App State
   const [showSettings, setShowSettings] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings | null>(() =>
-    isDesktopRuntime() ? null : readLegacySettings() || DEFAULT_DESKTOP_SETTINGS,
+    isDesktopRuntime() ? null : loadWebSettings(),
   );
   const [settingsHydrated, setSettingsHydrated] = useState(() => !isDesktopRuntime());
   const [hasActiveProject, setHasActiveProject] = useState(false);
@@ -68,26 +57,15 @@ const App: React.FC = () => {
 
         if (persisted) {
           setDesktopSettings(normalizeDesktopSettings(persisted));
-          setSettingsHydrated(true);
-          return;
-        }
-
-        const legacySettings = readLegacySettings() || DEFAULT_DESKTOP_SETTINGS;
-        setDesktopSettings(legacySettings);
-        try {
-          await saveAppSettings(legacySettings);
-          clearLegacySettings();
-        } catch (error) {
-          console.warn('[mdship] failed to migrate desktop settings to settings.json', error);
-          persistLegacySettings(legacySettings);
+        } else {
+          setDesktopSettings(DEFAULT_DESKTOP_SETTINGS);
         }
       } catch (error) {
-        const fallbackSettings = readLegacySettings() || DEFAULT_DESKTOP_SETTINGS;
         if (!active) {
           return;
         }
         console.warn('[mdship] failed to load desktop settings from settings.json', error);
-        setDesktopSettings(fallbackSettings);
+        setDesktopSettings(DEFAULT_DESKTOP_SETTINGS);
       } finally {
         if (active) {
           setSettingsHydrated(true);
@@ -124,18 +102,13 @@ const App: React.FC = () => {
     }
 
     if (!isDesktopRuntime()) {
-      persistLegacySettings(desktopSettings);
+      saveWebSettings(desktopSettings);
       return;
     }
 
-    void saveAppSettings(desktopSettings)
-      .then(() => {
-        clearLegacySettings();
-      })
-      .catch((error) => {
-        console.error('[mdship] failed to save desktop settings to settings.json', error);
-        persistLegacySettings(desktopSettings);
-      });
+    void saveAppSettings(desktopSettings).catch((error) => {
+      console.error('[mdship] failed to save desktop settings to settings.json', error);
+    });
   }, [desktopSettings, settingsHydrated]);
 
   useEffect(() => {
