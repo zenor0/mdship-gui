@@ -26,6 +26,8 @@ pub fn run() {
             runtime::commands::open_main_devtools,
             runtime::commands::get_app_log_dir,
             runtime::commands::reveal_app_log_dir,
+            runtime::commands::load_app_settings,
+            runtime::commands::save_app_settings,
             runtime::commands::pick_markdown_file,
             runtime::commands::pick_asset_folder,
             runtime::commands::pick_directory,

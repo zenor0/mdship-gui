@@ -8,9 +8,10 @@
     "build": "vp build",
     "preview": "vp preview",
     "lint": "tsc --noEmit",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
+    "tauri": "node scripts/run-tauri.mjs",
+    "tauri:dev": "node scripts/run-tauri.mjs dev",
+    "tauri:build": "node scripts/run-tauri.mjs build",
+    "tauri:build:win:x64": "node scripts/run-tauri.mjs build --target x86_64-pc-windows-msvc --no-bundle",
     "prepare": "vp config && vp run sync:pdfjs-assets"
   },
   "dependencies": {

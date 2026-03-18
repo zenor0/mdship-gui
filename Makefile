@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-PNPM ?= pnpm
+VP ?= vp
 RUSTUP ?= rustup
 
 # Pass extra flags to Tauri CLI, e.g. TAURI_ARGS="--debug --verbose".
@@ -38,21 +38,24 @@ help:
 	@echo "Overrides:"
 	@echo "  TAURI_ARGS='...'            Extra args forwarded to 'tauri build'"
 	@echo "  CROSS_BUNDLES='deb ...'     Optional bundles for cross builds (default: no bundle)"
+	@echo
+	@echo "Windows MSVC note:"
+	@echo "  Linux/WSL cross builds automatically use cargo-xwin and system pkg-config."
 
 install:
-	$(PNPM) install
+	$(VP) install
 
 dev:
-	$(PNPM) tauri:dev
+	$(VP) run tauri:dev
 
 lint:
-	$(PNPM) lint
+	$(VP) check
 
 web-build:
-	$(PNPM) build
+	$(VP) build
 
 release:
-	$(PNPM) exec tauri build $(TAURI_ARGS)
+	$(VP) run tauri:build -- $(TAURI_ARGS)
 
 prepare-target:
 	@if [ -z "$(TARGET)" ]; then \
@@ -75,9 +78,9 @@ check-target-toolchain:
 
 release-cross: prepare-target check-target-toolchain
 	@if [ -n "$(CROSS_BUNDLES)" ]; then \
-		$(PNPM) exec tauri build --target $(TARGET) --bundles $(CROSS_BUNDLES) $(TAURI_ARGS); \
+		$(VP) run tauri:build -- --target $(TARGET) --bundles $(CROSS_BUNDLES) $(TAURI_ARGS); \
 	else \
-		$(PNPM) exec tauri build --target $(TARGET) --no-bundle $(TAURI_ARGS); \
+		$(VP) run tauri:build -- --target $(TARGET) --no-bundle $(TAURI_ARGS); \
 	fi
 
 release-linux-x64:

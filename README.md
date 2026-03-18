@@ -46,6 +46,7 @@ vp run tauri:dev
 ```bash
 vp build
 vp run tauri:build
+vp run tauri:build:win:x64
 ```
 
 ### Makefile shortcuts
@@ -62,6 +63,7 @@ make release-macos-arm64
 Notes:
 
 - Cross builds default to `--no-bundle` for portability.
+- `vp run tauri:build:win:x64` and `make release-windows-x64` automatically switch Linux/WSL builds to `cargo-xwin` and prefer `/usr/bin/pkg-config` over Homebrew's `pkg-config`.
 - To produce specific Linux bundles on cross builds, pass `CROSS_BUNDLES`, e.g. `make release-cross TARGET=x86_64-unknown-linux-gnu CROSS_BUNDLES=deb`.
 - `make release-windows-x64` now targets `x86_64-pc-windows-msvc` by default.
 - MSVC Windows builds generally require a Windows environment with Visual Studio C++ build tools installed.

@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use std::os::windows::process::CommandExt;
 
 use crate::runtime::binary;
+use crate::runtime::settings;
 use crate::runtime::tooling;
 use crate::runtime::types::{
     CreateWorkspaceOutput, CreateWorkspaceRequest, InstallManagedRuntimeToolRequest,
@@ -530,6 +531,16 @@ pub fn reveal_app_log_dir(app: AppHandle) -> Result<String, String> {
     let path = ensure_app_log_dir(&app)?;
     reveal_path_in_system_file_manager(&path)?;
     Ok(path.display().to_string())
+}
+
+#[tauri::command]
+pub fn load_app_settings(app: AppHandle) -> Result<Option<Value>, String> {
+    settings::load_settings(&app)
+}
+
+#[tauri::command]
+pub fn save_app_settings(app: AppHandle, settings: Value) -> Result<(), String> {
+    settings::save_settings(&app, settings)
 }
 
 #[tauri::command]

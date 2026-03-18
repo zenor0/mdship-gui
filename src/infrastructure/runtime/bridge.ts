@@ -134,6 +134,8 @@ export interface PickedAssetFolder {
   folderName: string;
 }
 
+export type AppSettingsPayload = Record<string, unknown>;
+
 const DESKTOP_ONLY_ERROR = 'is only available in Tauri runtime.';
 const MAX_RUNTIME_LOG_PREVIEW = 4000;
 export const MANAGED_TOOL_INSTALL_PROGRESS_EVENT = 'managed-tool-install-progress';
@@ -272,6 +274,12 @@ export const getAppLogDir = async (): Promise<string> =>
 
 export const revealAppLogDir = async (): Promise<string> =>
   invokeDesktop<string>('reveal_app_log_dir', undefined, 'revealAppLogDir');
+
+export const loadAppSettings = async (): Promise<AppSettingsPayload | null> =>
+  invokeDesktop<AppSettingsPayload | null>('load_app_settings', undefined, 'loadAppSettings');
+
+export const saveAppSettings = async (settings: AppSettingsPayload): Promise<void> =>
+  invokeDesktop<void>('save_app_settings', { settings }, 'saveAppSettings');
 
 export const exportWorkspaceFile = async (
   path: string,
