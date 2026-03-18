@@ -130,4 +130,36 @@ describe('resource-preflight', () => {
 
     expect(hint).toBeUndefined();
   });
+
+  it('prefers the most specific trailing path match when it is unique', () => {
+    const markdown = [
+      '# Demo',
+      '',
+      '![Specific](assets/icons/logo.png)',
+      '![Fallback](logo.png)',
+    ].join('\n');
+
+    const hints = buildMarkdownResourceHints(markdown);
+    const hint = findBestMarkdownResourceHint('/tmp/preflight/nested/icons/logo.png', hints);
+
+    expect(hint).toMatchObject({
+      path: 'assets/icons/logo.png',
+      lineIndex: 2,
+      matchText: '![Specific](assets/icons/logo.png)',
+    });
+  });
+
+  it('does not guess when multiple candidates share the same trailing path specificity', () => {
+    const markdown = [
+      '# Demo',
+      '',
+      '![Icon A](images/icons/logo.png)',
+      '![Icon B](other/icons/logo.png)',
+    ].join('\n');
+
+    const hints = buildMarkdownResourceHints(markdown);
+    const hint = findBestMarkdownResourceHint('/tmp/preflight/icons/logo.png', hints);
+
+    expect(hint).toBeUndefined();
+  });
 });

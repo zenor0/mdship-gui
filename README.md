@@ -4,14 +4,15 @@ A lightweight React + Vite frontend prototype, now bootstrapped as a Tauri v2 de
 
 ## Stack
 
-- Frontend: React 19 + TypeScript + Vite
+- Frontend: React 19 + TypeScript + Vite+
 - Desktop shell: Tauri v2 (Rust)
-- Package manager: pnpm
+- Toolchain / package workflow: Vite+ (`vp`)
 
 ## Prerequisites
 
 - Node.js 20+
-- pnpm 10+
+- Vite+ (`vp`) installed globally
+- pnpm 10+ (used under the hood by Vite+ in this repo)
 - Rust toolchain
 - Linux desktop build: install `webkit2gtk-4.1` development packages (for Ubuntu: `libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev`)
 
@@ -23,7 +24,7 @@ Runtime note:
 ## Install
 
 ```bash
-pnpm install
+vp install
 ```
 
 ## Run
@@ -31,20 +32,20 @@ pnpm install
 ### Web-only prototype
 
 ```bash
-pnpm dev
+vp dev
 ```
 
 ### Desktop app (Tauri)
 
 ```bash
-pnpm tauri:dev
+vp run tauri:dev
 ```
 
 ## Build
 
 ```bash
-pnpm build
-pnpm tauri:build
+vp build
+vp run tauri:build
 ```
 
 ### Makefile shortcuts

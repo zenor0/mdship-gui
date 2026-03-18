@@ -402,38 +402,6 @@ const countCommonTrailingSegments = (left: string[], right: string[]): number =>
   return score;
 };
 
-const compareHintCandidates = (
-  candidate: MarkdownResourceHint,
-  candidateScore: number,
-  current: MarkdownResourceHint,
-  currentScore: number,
-): number => {
-  if (candidateScore !== currentScore) {
-    return candidateScore - currentScore;
-  }
-
-  const candidateUnmatchedSegments = candidate.segments.length - candidateScore;
-  const currentUnmatchedSegments = current.segments.length - currentScore;
-  if (candidateUnmatchedSegments !== currentUnmatchedSegments) {
-    return currentUnmatchedSegments - candidateUnmatchedSegments;
-  }
-
-  const priorityDifference = getHintPriority(candidate.source) - getHintPriority(current.source);
-  if (priorityDifference !== 0) {
-    return priorityDifference;
-  }
-
-  if (candidate.comparablePath.toLowerCase() !== current.comparablePath.toLowerCase()) {
-    return 0;
-  }
-
-  if (candidate.lineIndex !== current.lineIndex) {
-    return current.lineIndex - candidate.lineIndex;
-  }
-
-  return 0;
-};
-
 export const findBestMarkdownResourceHint = (
   resourcePath: string,
   hints: MarkdownResourceHints,
@@ -453,43 +421,48 @@ export const findBestMarkdownResourceHint = (
     return undefined;
   }
 
-  const candidates = hints.byBaseName.get(fileName) || [];
+  const candidatesByComparable = new Map<string, MarkdownResourceHint>();
+  for (const candidate of hints.byBaseName.get(fileName) || []) {
+    const key = candidate.comparablePath.toLowerCase();
+    const existing = candidatesByComparable.get(key);
+    if (!existing || isPreferredHint(candidate, existing)) {
+      candidatesByComparable.set(key, candidate);
+    }
+  }
+
+  const candidates = Array.from(candidatesByComparable.values());
   if (candidates.length === 0) {
     return undefined;
   }
 
   const resourceSegments = toPathSegments(comparablePath);
-  let bestCandidate: MarkdownResourceHint | undefined;
-  let bestScore = -1;
-  let isAmbiguous = false;
-
-  for (const candidate of candidates) {
+  const scoredCandidates = candidates.map((candidate) => {
     const score = countCommonTrailingSegments(resourceSegments, candidate.segments);
-    if (!bestCandidate) {
-      bestCandidate = candidate;
-      bestScore = score;
-      isAmbiguous = false;
-      continue;
-    }
+    return {
+      candidate,
+      score,
+      unmatchedSegments: candidate.segments.length - score,
+    };
+  });
 
-    const comparison = compareHintCandidates(candidate, score, bestCandidate, bestScore);
-    if (comparison > 0) {
-      bestCandidate = candidate;
-      bestScore = score;
-      isAmbiguous = false;
-      continue;
-    }
-
-    if (comparison === 0) {
-      isAmbiguous = true;
-    }
-  }
-
-  if (!bestCandidate || bestScore <= 0 || isAmbiguous) {
+  const bestScore = Math.max(...scoredCandidates.map((entry) => entry.score));
+  if (bestScore <= 0) {
     return undefined;
   }
 
-  return bestCandidate;
+  const bestScoreMatches = scoredCandidates.filter((entry) => entry.score === bestScore);
+  const bestUnmatchedSegments = Math.min(
+    ...bestScoreMatches.map((entry) => entry.unmatchedSegments),
+  );
+  const bestMatches = bestScoreMatches.filter(
+    (entry) => entry.unmatchedSegments === bestUnmatchedSegments,
+  );
+
+  if (bestMatches.length !== 1) {
+    return undefined;
+  }
+
+  return bestMatches[0].candidate;
 };
 
 export const getPreflightResources = (
