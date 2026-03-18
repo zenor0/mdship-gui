@@ -35,22 +35,7 @@ import {
   runRuntimeCommand,
   WorkspaceFileEntry,
 } from '../../infrastructure/runtime';
-
-interface MdshipPreflightResource {
-  original?: string;
-  status?: string;
-}
-
-interface MdshipPreflightReport {
-  success?: boolean;
-  document?: string;
-  resources?: MdshipPreflightResource[];
-  pack?: {
-    document?: string;
-    resources?: MdshipPreflightResource[];
-  };
-  missingResources?: MdshipPreflightResource[];
-}
+import { MdshipPreflightReport, mergeResourcesFromPreflight } from './resource-preflight';
 
 interface PreparedPackRunContext {
   workspaceDir: string;
@@ -58,14 +43,6 @@ interface PreparedPackRunContext {
   packOutDir: string;
   packCwd: string;
   args: string[];
-}
-
-interface MarkdownResourceHint {
-  path: string;
-  comparablePath: string;
-  segments: string[];
-  lineIndex: number;
-  matchText: string;
 }
 
 interface UseStudioWorkflowOptions {
@@ -248,12 +225,6 @@ const collapsePathSegments = (value: string): string => {
   return joined;
 };
 
-const toPathSegments = (value: string): string[] =>
-  collapsePathSegments(value)
-    .split('/')
-    .map((segment) => segment.trim())
-    .filter(Boolean);
-
 const dedupePaths = (paths: string[]): string[] => {
   const seen = new Set<string>();
   const output: string[] = [];
@@ -276,248 +247,6 @@ const baseName = (value: string): string => {
 };
 
 const toComparablePath = (value: string): string => collapsePathSegments(value).replace(/^\/+/, '');
-
-const isExternalResourcePath = (value: string): boolean =>
-  /^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-z]:\//i.test(value);
-
-const decodePathIfEncoded = (value: string): string => {
-  if (!/%[0-9a-f]{2}/i.test(value)) {
-    return value;
-  }
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
-const extractMarkdownDestination = (value: string): string => {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-
-  if (trimmed.startsWith('<')) {
-    const closingIndex = trimmed.indexOf('>');
-    if (closingIndex > 0) {
-      return trimmed.slice(1, closingIndex).trim();
-    }
-  }
-
-  const titleSeparatorIndex = trimmed.search(/\s+(?=(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$)/);
-  if (titleSeparatorIndex >= 0) {
-    return trimmed.slice(0, titleSeparatorIndex).trim();
-  }
-
-  return trimmed;
-};
-
-const normalizeResourceReference = (value: string): string => {
-  const trimmed = extractMarkdownDestination(value).trim();
-  if (!trimmed) return '';
-
-  const decoded = decodePathIfEncoded(trimmed.replace(/^['"]|['"]$/g, ''));
-  const normalized = collapsePathSegments(
-    decoded
-      .replace(/^file:(\/\/)?/i, '')
-      .replace(/[?#].*$/, '')
-      .replace(/^<+|>+$/g, ''),
-  )
-    .replace(/[?#].*$/, '')
-    .replace(/^<+|>+$/g, '')
-    .trim();
-  if (!normalized || isExternalResourcePath(normalized)) {
-    return '';
-  }
-  return normalized;
-};
-
-const MARKDOWN_LINK_OPENER_REGEX = /!?\[[^\]]*]\(/g;
-
-const collectMarkdownLinkTargets = (
-  line: string,
-): Array<{ rawPath: string; matchText: string }> => {
-  const matches: Array<{ rawPath: string; matchText: string }> = [];
-  let openerMatch: RegExpExecArray | null = null;
-
-  MARKDOWN_LINK_OPENER_REGEX.lastIndex = 0;
-  while ((openerMatch = MARKDOWN_LINK_OPENER_REGEX.exec(line)) !== null) {
-    const destinationStart = MARKDOWN_LINK_OPENER_REGEX.lastIndex;
-    let cursor = destinationStart;
-    let depth = 1;
-    let escaped = false;
-
-    while (cursor < line.length) {
-      const character = line[cursor];
-      if (escaped) {
-        escaped = false;
-        cursor += 1;
-        continue;
-      }
-      if (character === '\\') {
-        escaped = true;
-        cursor += 1;
-        continue;
-      }
-      if (character === '(') {
-        depth += 1;
-      } else if (character === ')') {
-        depth -= 1;
-        if (depth === 0) {
-          break;
-        }
-      }
-      cursor += 1;
-    }
-
-    if (depth !== 0) {
-      continue;
-    }
-
-    matches.push({
-      rawPath: line.slice(destinationStart, cursor),
-      matchText: line.slice(openerMatch.index, cursor + 1),
-    });
-    MARKDOWN_LINK_OPENER_REGEX.lastIndex = cursor + 1;
-  }
-
-  return matches;
-};
-
-const buildMarkdownResourceHints = (
-  content: string,
-): {
-  all: MarkdownResourceHint[];
-  byComparable: Map<string, MarkdownResourceHint>;
-  byBaseName: Map<string, MarkdownResourceHint[]>;
-} => {
-  const markdownRefDefinitionRegex = /^\s*\[[^\]]+]\s*:\s*(.+?)\s*$/g;
-  const htmlResourceRegex =
-    /<(?:img|source|video|audio|a|link|object|embed)[^>]*?(?:src|href|data)=["'](.*?)["']/gi;
-  const all: MarkdownResourceHint[] = [];
-  const byComparable = new Map<string, MarkdownResourceHint>();
-  const byBaseName = new Map<string, MarkdownResourceHint[]>();
-
-  const registerHint = (rawPath: string, lineIndex: number, matchText: string) => {
-    const path = normalizeResourceReference(rawPath);
-    if (!path) return;
-    const comparablePath = toComparablePath(path);
-    const comparableKey = comparablePath.toLowerCase();
-    const hint: MarkdownResourceHint = {
-      path,
-      comparablePath,
-      segments: toPathSegments(comparablePath),
-      lineIndex,
-      matchText,
-    };
-
-    all.push(hint);
-
-    if (comparableKey && !byComparable.has(comparableKey)) {
-      byComparable.set(comparableKey, hint);
-    }
-
-    const fileName = baseName(path).toLowerCase();
-    if (fileName) {
-      const hintsForName = byBaseName.get(fileName) || [];
-      hintsForName.push(hint);
-      byBaseName.set(fileName, hintsForName);
-    }
-  };
-
-  content.split('\n').forEach((line, index) => {
-    for (const match of collectMarkdownLinkTargets(line)) {
-      registerHint(match.rawPath, index, match.matchText);
-    }
-
-    let match: RegExpExecArray | null = null;
-
-    markdownRefDefinitionRegex.lastIndex = 0;
-    while ((match = markdownRefDefinitionRegex.exec(line)) !== null) {
-      registerHint(match[1], index, match[0]);
-    }
-
-    htmlResourceRegex.lastIndex = 0;
-    while ((match = htmlResourceRegex.exec(line)) !== null) {
-      registerHint(match[1], index, match[0]);
-    }
-  });
-
-  return { all, byComparable, byBaseName };
-};
-
-const countCommonTrailingSegments = (left: string[], right: string[]): number => {
-  let leftIndex = left.length - 1;
-  let rightIndex = right.length - 1;
-  let score = 0;
-
-  while (leftIndex >= 0 && rightIndex >= 0) {
-    if (left[leftIndex].toLowerCase() !== right[rightIndex].toLowerCase()) {
-      break;
-    }
-    score += 1;
-    leftIndex -= 1;
-    rightIndex -= 1;
-  }
-
-  return score;
-};
-
-const findBestMarkdownResourceHint = (
-  resourcePath: string,
-  hints: ReturnType<typeof buildMarkdownResourceHints>,
-): MarkdownResourceHint | undefined => {
-  const normalizedPath = normalizeResourceReference(resourcePath);
-  if (!normalizedPath) return undefined;
-
-  const comparablePath = toComparablePath(normalizedPath);
-  const comparableKey = comparablePath.toLowerCase();
-  const exact = hints.byComparable.get(comparableKey);
-  if (exact) {
-    return exact;
-  }
-
-  const fileName = baseName(normalizedPath).toLowerCase();
-  if (!fileName) {
-    return undefined;
-  }
-
-  const candidates = hints.byBaseName.get(fileName) || [];
-  if (candidates.length === 0) {
-    return undefined;
-  }
-
-  const resourceSegments = toPathSegments(comparablePath);
-  let bestCandidate: MarkdownResourceHint | undefined;
-  let bestScore = -1;
-  let hasTie = false;
-
-  for (const candidate of candidates) {
-    const score = countCommonTrailingSegments(resourceSegments, candidate.segments);
-    if (score > bestScore) {
-      bestCandidate = candidate;
-      bestScore = score;
-      hasTie = false;
-      continue;
-    }
-
-    if (score === bestScore) {
-      hasTie = true;
-    }
-  }
-
-  if (!bestCandidate) {
-    return undefined;
-  }
-
-  if (bestScore > 1) {
-    return bestCandidate;
-  }
-
-  if (bestScore === 1 && !hasTie) {
-    return bestCandidate;
-  }
-
-  return undefined;
-};
 
 const fileToBase64 = async (file: File): Promise<string> => {
   const buffer = await file.arrayBuffer();
@@ -585,14 +314,6 @@ const getPreflightDocument = (
   if (nested) return nested;
   const direct = report?.document?.trim();
   return direct || undefined;
-};
-
-const getPreflightResources = (
-  report: MdshipPreflightReport | null | undefined,
-): MdshipPreflightResource[] => {
-  const nested = Array.isArray(report?.pack?.resources) ? report?.pack?.resources : [];
-  if (nested.length > 0) return nested;
-  return Array.isArray(report?.resources) ? report?.resources : [];
 };
 
 const resolveCommandInputPath = (cwd: string, filePath: string): string => {
@@ -1071,89 +792,25 @@ export const useStudioWorkflow = ({
   const syncResourcesFromPreflight = useCallback((report: MdshipPreflightReport | null) => {
     if (!report) return;
 
-    const hints = buildMarkdownResourceHints(mdContentRef.current);
-    const preflightResources = new Map<
-      string,
-      {
-        path: string;
-        isMissing: boolean;
-        hint?: MarkdownResourceHint;
-      }
-    >();
-
-    const registerPreflightResource = (value?: string, isMissing = false) => {
-      const path = normalizeResourceReference(value || '');
-      if (!path) return;
-      const hint = findBestMarkdownResourceHint(path, hints);
-      const key = (hint?.comparablePath || toComparablePath(path)).toLowerCase();
-      if (!key) return;
-
-      const existing = preflightResources.get(key);
-      if (!existing) {
-        preflightResources.set(key, {
-          path: hint?.path || path,
-          isMissing,
-          hint,
-        });
-        return;
-      }
-
-      if (isMissing) {
-        existing.isMissing = true;
-      }
-
-      if (!existing.hint && hint) {
-        existing.hint = hint;
-      }
-    };
-
-    for (const resource of getPreflightResources(report)) {
-      registerPreflightResource(
-        resource.original,
-        (resource.status || '').toLowerCase() === 'missing',
-      );
-    }
-
-    for (const resource of report.missingResources || []) {
-      registerPreflightResource(resource.original, true);
-    }
+    let nextResourcesSnapshot: ResourceItem[] = [];
 
     setResources((previous) => {
-      const previousByKey = new Map<string, ResourceItem>();
-      for (const resource of previous) {
-        const key = toComparablePath(resource.path).toLowerCase();
-        if (!key || previousByKey.has(key)) continue;
-        previousByKey.set(key, resource);
-      }
-
-      const nextResources: ResourceItem[] = [];
-      for (const [key, entry] of preflightResources.entries()) {
-        const hint = entry.hint || findBestMarkdownResourceHint(entry.path, hints);
-        const existing =
-          previousByKey.get(key) ||
-          (hint ? previousByKey.get(hint.comparablePath.toLowerCase()) : undefined);
-        const ignored = existing?.ignored ?? false;
-        const replacementAssetId = existing?.replacementAssetId;
-        nextResources.push({
-          path: hint?.path || existing?.path || entry.path,
-          isMissing: ignored || Boolean(replacementAssetId) ? false : entry.isMissing,
-          ignored,
-          lineIndex: hint?.lineIndex ?? existing?.lineIndex ?? -1,
-          matchText: hint?.matchText ?? existing?.matchText ?? entry.path,
-          replacementAssetId,
-        });
-      }
-
-      return nextResources.sort(
-        (left, right) =>
-          Number(right.isMissing) - Number(left.isMissing) || left.path.localeCompare(right.path),
-      );
+      nextResourcesSnapshot = mergeResourcesFromPreflight({
+        markdownContent: mdContentRef.current,
+        report,
+        previousResources: previous,
+      });
+      return nextResourcesSnapshot;
     });
 
     setSelectedResourcePath((current) => {
       if (!current) return current;
       const key = toComparablePath(current).toLowerCase();
-      return preflightResources.get(key)?.path || null;
+      return (
+        nextResourcesSnapshot.find(
+          (resource) => toComparablePath(resource.path).toLowerCase() === key,
+        )?.path || null
+      );
     });
   }, []);
 
