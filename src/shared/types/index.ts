@@ -50,9 +50,8 @@ export interface DesktopSettings {
   // Storage
   workspacePath: string;
   keepHistory: boolean;
-  historyRetentionCount: number; // New
-  maxCacheSizeMB: number; // Used for current usage display
-  storageLimitGB: number; // New: Hard limit
+  historyRetentionCount: number;
+  storageLimitGB: number;
 
   // Runtime (External Tools)
   mdshipPath: string;

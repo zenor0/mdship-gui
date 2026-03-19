@@ -8,7 +8,6 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   workspacePath: '~/Documents/MDShip/Workspace',
   keepHistory: true,
   historyRetentionCount: 10,
-  maxCacheSizeMB: 512, // Current usage mock
   storageLimitGB: 5,
   mdshipPath: '',
   latexPath: '',

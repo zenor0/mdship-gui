@@ -23,7 +23,10 @@ const en: ResourceLanguage = {
       returnHomeConfirm: 'Return Home',
     },
     layout: {
+      recentWorkspaces: 'Recent Workspaces',
       recentPackages: 'Recent Packages',
+      loadingHistory: 'Loading history...',
+      emptyHistory: 'No cached workspaces yet.',
       hoursAgo: '{{count}}h ago',
       demoProjectName: 'Project Beta v1.{{count}}',
       demoProjectPath: '/Users/admin/docs/project-beta/v1.{{count}}',
@@ -57,7 +60,8 @@ const en: ResourceLanguage = {
         storageLimit: 'Storage Limit',
         storageLimitDescription: 'Max space for cache directory.',
         currentUsage: 'Current Usage',
-        clearCache: 'Clear Cache (Last 30 days)',
+        cachedWorkspaceCount: 'Cached workspaces: {{count}}',
+        clearCache: 'Clear Cached History',
       },
       general: {
         appearance: 'Appearance',

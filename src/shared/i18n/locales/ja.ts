@@ -23,7 +23,10 @@ const ja: ResourceLanguage = {
       returnHomeConfirm: 'ホームに戻る',
     },
     layout: {
+      recentWorkspaces: '最近のワークスペース',
       recentPackages: '最近のパッケージ',
+      loadingHistory: '履歴を読み込み中...',
+      emptyHistory: 'キャッシュされたワークスペースはまだありません。',
       hoursAgo: '{{count}}時間前',
       demoProjectName: 'プロジェクト Beta v1.{{count}}',
       demoProjectPath: '/Users/admin/docs/project-beta/v1.{{count}}',
@@ -57,7 +60,8 @@ const ja: ResourceLanguage = {
         storageLimit: 'ストレージ上限',
         storageLimitDescription: 'キャッシュディレクトリの最大容量。',
         currentUsage: '現在の使用量',
-        clearCache: 'キャッシュを削除（過去30日）',
+        cachedWorkspaceCount: 'キャッシュ済みワークスペース: {{count}}',
+        clearCache: 'キャッシュ履歴を削除',
       },
       general: {
         appearance: '外観',

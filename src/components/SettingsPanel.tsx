@@ -32,11 +32,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import {
   assertRuntimeCommandOk,
   clearResolvedBinaryCache,
+  cleanupWorkspaceCache,
   RuntimeCheckDependency,
   RuntimeCheckReport,
   buildErrorAdvice,
   buildManagedToolInstallFailureMessage,
   formatManagedToolInstallProgressLine,
+  getWorkspaceCacheSummary,
   getManagedTools,
   installManagedTool,
   getAppLogDir,
@@ -56,6 +58,7 @@ interface SettingsPanelProps {
   onClose: () => void;
   settings: DesktopSettings;
   onSave: (s: DesktopSettings) => void;
+  activeWorkspaceDir?: string | null;
 }
 
 type SettingsTab = 'general' | 'storage' | 'runtime' | 'cli' | 'about';
@@ -93,6 +96,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onClose,
   settings,
   onSave,
+  activeWorkspaceDir = null,
 }) => {
   const { t } = useTranslation();
   const { showAlert, showConfirm } = useDialog();
@@ -103,6 +107,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isOpeningDevtools, setIsOpeningDevtools] = useState(false);
   const [isOpeningLogDir, setIsOpeningLogDir] = useState(false);
+  const [cacheSummary, setCacheSummary] = useState({
+    workspaceCount: 0,
+    totalBytes: 0,
+  });
   const [managedTools, setManagedTools] = useState<ManagedRuntimeTool[]>([]);
   const [isRefreshingManagedTools, setIsRefreshingManagedTools] = useState(false);
   const [installingToolNames, setInstallingToolNames] = useState<string[]>([]);
@@ -116,6 +124,39 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     setLocalSettings(settings);
     setActiveTab('general');
   }, [isOpen, settings]);
+
+  useEffect(() => {
+    if (!isOpen || !isDesktopRuntime()) {
+      setCacheSummary({
+        workspaceCount: 0,
+        totalBytes: 0,
+      });
+      return;
+    }
+
+    let active = true;
+
+    void getWorkspaceCacheSummary()
+      .then((summary) => {
+        if (!active) {
+          return;
+        }
+        setCacheSummary(summary);
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+        setCacheSummary({
+          workspaceCount: 0,
+          totalBytes: 0,
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -160,6 +201,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const cacheUsedMB = Number((cacheSummary.totalBytes / 1024 / 1024).toFixed(1));
+  const cacheLimitMB = localSettings.storageLimitGB * 1024;
+  const cachePercent = cacheLimitMB > 0 ? Math.min((cacheUsedMB / cacheLimitMB) * 100, 100) : 0;
 
   const handleChange = (key: keyof DesktopSettings, value: any) => {
     if (key === 'mdshipPath' || key === 'toolInstallLocation' || key === 'toolInstallCustomRoot') {
@@ -623,12 +668,34 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
-  const handleClearCache = () => {
+  const handleClearCache = async () => {
+    if (!isDesktopRuntime()) {
+      setCacheSummary({
+        workspaceCount: 0,
+        totalBytes: 0,
+      });
+      return;
+    }
+
     setIsClearingCache(true);
-    setTimeout(() => {
+    try {
+      const result = await cleanupWorkspaceCache({
+        keepHistory: false,
+        preservePaths: activeWorkspaceDir ? [activeWorkspaceDir] : [],
+      });
+      setCacheSummary({
+        workspaceCount: result.workspaceCount,
+        totalBytes: result.totalBytes,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('dialog.warning'),
+        message: message || t('settings.storage.clearCache'),
+      });
+    } finally {
       setIsClearingCache(false);
-      setLocalSettings((prev) => ({ ...prev, maxCacheSizeMB: 0 }));
-    }, 1000);
+    }
   };
 
   const handleOpenDevtools = async () => {
@@ -873,10 +940,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         );
 
       case 'storage':
-        const cacheUsed = localSettings.maxCacheSizeMB;
-        const cacheLimit = localSettings.storageLimitGB * 1024; // GB to MB
-        const cachePercent = Math.min((cacheUsed / cacheLimit) * 100, 100);
-
         return (
           <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
             <div>
@@ -962,8 +1025,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <div className="flex justify-between text-xs mb-2">
                     <span className="text-zinc-500">{t('settings.storage.currentUsage')}</span>
                     <span className="text-zinc-700 dark:text-zinc-300 font-mono">
-                      {cacheUsed} MB / {cacheLimit} MB
+                      {cacheUsedMB} MB / {cacheLimitMB} MB
                     </span>
+                  </div>
+                  <div className="mb-3 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t('settings.storage.cachedWorkspaceCount', {
+                      count: cacheSummary.workspaceCount,
+                    })}
                   </div>
                   <div className="h-2 w-full bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden mb-4">
                     <div
@@ -974,7 +1042,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <Button
                     variant="destructive"
                     size="sm"
-                    onClick={handleClearCache}
+                    onClick={() => void handleClearCache()}
                     isLoading={isClearingCache}
                     className="w-full bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-900/40"
                   >

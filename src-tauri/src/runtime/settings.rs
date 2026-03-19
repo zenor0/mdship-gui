@@ -43,7 +43,10 @@ pub fn save_settings(app: &AppHandle, settings: Value) -> Result<(), String> {
 
     let path = settings_file_path(app)?;
     let Some(parent) = path.parent() else {
-        return Err(format!("settings path has no parent directory: {}", path.display()));
+        return Err(format!(
+            "settings path has no parent directory: {}",
+            path.display()
+        ));
     };
     fs::create_dir_all(parent)
         .map_err(|err| format!("failed to create {}: {err}", parent.display()))?;

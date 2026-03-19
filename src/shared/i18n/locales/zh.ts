@@ -22,7 +22,10 @@ const zh: ResourceLanguage = {
       returnHomeConfirm: '返回主页',
     },
     layout: {
+      recentWorkspaces: '最近工作区',
       recentPackages: '最近打包',
+      loadingHistory: '正在加载历史记录...',
+      emptyHistory: '当前还没有可用的缓存工作区。',
       hoursAgo: '{{count}} 小时前',
       demoProjectName: '项目 Beta v1.{{count}}',
       demoProjectPath: '/Users/admin/docs/project-beta/v1.{{count}}',
@@ -56,7 +59,8 @@ const zh: ResourceLanguage = {
         storageLimit: '存储上限',
         storageLimitDescription: '缓存目录可使用的最大空间。',
         currentUsage: '当前使用量',
-        clearCache: '清理缓存（近 30 天）',
+        cachedWorkspaceCount: '缓存工作区：{{count}}',
+        clearCache: '清理缓存历史',
       },
       general: {
         appearance: '外观',
