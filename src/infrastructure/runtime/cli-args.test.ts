@@ -58,6 +58,7 @@ describe('cli-args', () => {
         pandocPath: ' /bin/pandoc ',
         typstPath: '/bin/typst',
         mermaidPath: '/bin/mmdc',
+        defaultTemplatePath: ' templates/default.typst ',
       },
       inputPath: 'document.md',
       format: 'pdf',
@@ -93,6 +94,9 @@ describe('cli-args', () => {
       '/bin/mmdc',
       '--pipeline',
       'pipeline.yml',
+      '--',
+      '--template',
+      'templates/default.typst',
     ]);
   });
 
@@ -104,6 +108,7 @@ describe('cli-args', () => {
         pandocPath: '',
         typstPath: '/bin/typst',
         mermaidPath: '',
+        defaultTemplatePath: '',
       },
       inputPath: 'document.md',
       format: 'html',
@@ -125,5 +130,42 @@ describe('cli-args', () => {
     ]);
     expect(args).not.toContain('--typst-compile');
     expect(args).not.toContain('--typst');
+  });
+
+  it('uses reference-doc when the configured template path is a docx file', () => {
+    const args = buildConvertArgs({
+      settings: {
+        cliKeepIntermediateTypst: false,
+        cliConvertPipeline: '',
+        pandocPath: '/bin/pandoc',
+        typstPath: '',
+        mermaidPath: '',
+        defaultTemplatePath: ' templates/academic.docx ',
+      },
+      inputPath: 'document.md',
+      format: 'docx',
+      profile: 'word/academic',
+      outputPath: 'out/result.docx',
+      resourcePaths: ['packed'],
+    });
+
+    expect(args).toEqual([
+      'convert',
+      '--input',
+      'document.md',
+      '--to',
+      'docx',
+      '--out',
+      'out/result.docx',
+      '--profile',
+      'word/academic',
+      '--resource-path',
+      'packed',
+      '--pandoc',
+      '/bin/pandoc',
+      '--',
+      '--reference-doc',
+      'templates/academic.docx',
+    ]);
   });
 });

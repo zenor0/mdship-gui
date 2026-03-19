@@ -7,7 +7,12 @@ type PackCliSettings = Pick<
 
 type ConvertCliSettings = Pick<
   DesktopSettings,
-  'cliKeepIntermediateTypst' | 'cliConvertPipeline' | 'pandocPath' | 'typstPath' | 'mermaidPath'
+  | 'cliKeepIntermediateTypst'
+  | 'cliConvertPipeline'
+  | 'pandocPath'
+  | 'typstPath'
+  | 'mermaidPath'
+  | 'defaultTemplatePath'
 >;
 
 interface ResourceMapEntry {
@@ -36,6 +41,15 @@ export interface BuildConvertArgsOptions {
 }
 
 const trimValue = (value?: string | null): string => (value || '').trim();
+
+const resolveTemplateExtraArgs = (templatePath?: string | null): string[] => {
+  const next = trimValue(templatePath);
+  if (!next) {
+    return [];
+  }
+
+  return /\.docx$/i.test(next) ? ['--reference-doc', next] : ['--template', next];
+};
 
 const pushOptionalPathFlag = (args: string[], flag: string, value?: string | null) => {
   const next = trimValue(value);
@@ -136,6 +150,11 @@ export const buildConvertArgs = ({
   }
   pushOptionalPathFlag(args, '--mermaid-mmdc', settings.mermaidPath);
   pushOptionalPathFlag(args, '--pipeline', settings.cliConvertPipeline);
+
+  const extraPandocArgs = resolveTemplateExtraArgs(settings.defaultTemplatePath);
+  if (extraPandocArgs.length > 0) {
+    args.push('--', ...extraPandocArgs);
+  }
 
   return args;
 };
