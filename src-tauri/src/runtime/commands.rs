@@ -675,6 +675,36 @@ pub fn pick_directory() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+pub fn pick_file() -> Result<Option<String>, String> {
+    let picked = rfd::FileDialog::new().pick_file();
+    Ok(picked.map(|path| path.display().to_string()))
+}
+
+#[tauri::command]
+pub fn pick_bibliography_file() -> Result<Option<String>, String> {
+    let picked = rfd::FileDialog::new()
+        .add_filter("Bibliography", &["bib"])
+        .pick_file();
+    Ok(picked.map(|path| path.display().to_string()))
+}
+
+#[tauri::command]
+pub fn pick_cli_config_file() -> Result<Option<String>, String> {
+    let picked = rfd::FileDialog::new()
+        .add_filter("Config", &["yaml", "yml", "json"])
+        .pick_file();
+    Ok(picked.map(|path| path.display().to_string()))
+}
+
+#[tauri::command]
+pub fn pick_template_file() -> Result<Option<String>, String> {
+    let picked = rfd::FileDialog::new()
+        .add_filter("Templates", &["docx", "typst", "tex", "html", "htm"])
+        .pick_file();
+    Ok(picked.map(|path| path.display().to_string()))
+}
+
+#[tauri::command]
 pub fn export_workspace_file(
     path: String,
     suggested_name: Option<String>,

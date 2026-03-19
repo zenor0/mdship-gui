@@ -321,6 +321,18 @@ export const pickAssetFolder = async (): Promise<PickedAssetFolder | null> =>
 export const pickDirectory = async (): Promise<string | null> =>
   invokeDesktop<string | null>('pick_directory', undefined, 'pickDirectory');
 
+export const pickFile = async (): Promise<string | null> =>
+  invokeDesktop<string | null>('pick_file', undefined, 'pickFile');
+
+export const pickBibliographyFile = async (): Promise<string | null> =>
+  invokeDesktop<string | null>('pick_bibliography_file', undefined, 'pickBibliographyFile');
+
+export const pickCliConfigFile = async (): Promise<string | null> =>
+  invokeDesktop<string | null>('pick_cli_config_file', undefined, 'pickCliConfigFile');
+
+export const pickTemplateFile = async (): Promise<string | null> =>
+  invokeDesktop<string | null>('pick_template_file', undefined, 'pickTemplateFile');
+
 export const openMainDevtools = async (): Promise<void> =>
   invokeDesktop<void>('open_main_devtools', undefined, 'openMainDevtools');
 

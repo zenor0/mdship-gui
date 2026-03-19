@@ -46,7 +46,11 @@ import {
   listenManagedToolInstallProgress,
   ManagedToolInstallProgress,
   openMainDevtools,
+  pickBibliographyFile,
+  pickCliConfigFile,
   pickDirectory,
+  pickFile,
+  pickTemplateFile,
   revealAppLogDir,
   resolveBinaryPath,
   runCheck as runRuntimeCheck,
@@ -68,6 +72,13 @@ const MANAGED_TOOL_PATH_KEYS: Record<ManagedToolName, keyof DesktopSettings> = {
   pandoc: 'pandocPath',
   typst: 'typstPath',
 };
+
+type RuntimePathSettingKey =
+  | 'mdshipPath'
+  | 'latexPath'
+  | 'typstPath'
+  | 'pandocPath'
+  | 'mermaidPath';
 
 const toManagedToolName = (value: string): ManagedToolName | null => {
   const normalized = value.trim().toLowerCase();
@@ -798,6 +809,86 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
+  const handlePickDefaultBibliography = async () => {
+    if (!isDesktopRuntime()) {
+      return;
+    }
+
+    try {
+      const path = await pickBibliographyFile();
+      if (!path) {
+        return;
+      }
+      handleChange('defaultBibliographyPath', path);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('dialog.warning'),
+        message: message || t('settings.cli.defaultBibliography'),
+      });
+    }
+  };
+
+  const handlePickDefaultTemplate = async () => {
+    if (!isDesktopRuntime()) {
+      return;
+    }
+
+    try {
+      const path = await pickTemplateFile();
+      if (!path) {
+        return;
+      }
+      handleChange('defaultTemplatePath', path);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('dialog.warning'),
+        message: message || t('settings.cli.defaultTemplate'),
+      });
+    }
+  };
+
+  const handlePickRuntimePath = async (key: RuntimePathSettingKey) => {
+    if (!isDesktopRuntime()) {
+      return;
+    }
+
+    try {
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      handleChange(key, path);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('dialog.warning'),
+        message: message || String(key),
+      });
+    }
+  };
+
+  const handlePickCliConfigPath = async () => {
+    if (!isDesktopRuntime()) {
+      return;
+    }
+
+    try {
+      const path = await pickCliConfigFile();
+      if (!path) {
+        return;
+      }
+      handleChange('cliConfigPath', path);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('dialog.warning'),
+        message: message || t('settings.cli.configPath'),
+      });
+    }
+  };
+
   const tabLabelMap: Record<SettingsTab, string> = {
     general: t('settings.tabs.general'),
     storage: t('settings.tabs.storage'),
@@ -1086,7 +1177,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           valueKey,
         }: {
           label: string;
-          valueKey: keyof DesktopSettings;
+          valueKey: RuntimePathSettingKey;
         }) => (
           <div className="space-y-2">
             <div className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">
@@ -1104,6 +1195,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 size="sm"
                 className="px-3"
                 title={t('settings.actions.browse')}
+                onClick={() => void handlePickRuntimePath(valueKey)}
               >
                 <FolderOpen className="w-4 h-4" />
               </Button>
@@ -1351,13 +1443,24 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <label className="text-xs text-zinc-500 dark:text-zinc-400 font-bold uppercase tracking-wider">
                   {t('settings.cli.configPath')}
                 </label>
-                <Input
-                  type="text"
-                  placeholder={t('settings.cli.configPathPlaceholder')}
-                  value={localSettings.cliConfigPath}
-                  onChange={(e) => handleChange('cliConfigPath', e.target.value)}
-                  className="w-full font-mono bg-zinc-50 dark:bg-zinc-800"
-                />
+                <div className="flex gap-2">
+                  <Input
+                    type="text"
+                    placeholder={t('settings.cli.configPathPlaceholder')}
+                    value={localSettings.cliConfigPath}
+                    onChange={(e) => handleChange('cliConfigPath', e.target.value)}
+                    className="flex-1 font-mono bg-zinc-50 dark:bg-zinc-800"
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="px-3"
+                    title={t('settings.actions.browse')}
+                    onClick={() => void handlePickCliConfigPath()}
+                  >
+                    <FolderOpen className="w-4 h-4" />
+                  </Button>
+                </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   {t('settings.cli.configPathHint')}
                 </p>
@@ -1505,6 +1608,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     size="sm"
                     className="px-3"
                     title={t('settings.actions.browse')}
+                    onClick={() => void handlePickDefaultBibliography()}
                   >
                     <FolderOpen className="w-4 h-4" />
                   </Button>
@@ -1527,6 +1631,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     size="sm"
                     className="px-3"
                     title={t('settings.actions.browse')}
+                    onClick={() => void handlePickDefaultTemplate()}
                   >
                     <FolderOpen className="w-4 h-4" />
                   </Button>
