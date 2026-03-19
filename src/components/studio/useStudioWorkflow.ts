@@ -1306,15 +1306,14 @@ export const useStudioWorkflow = ({
       }
 
       if (convertTarget === 'packaged-folder') {
-        if (!exportWithDialog) {
-          setStatusMessage(t('studio.status.exportFolderComplete', { path: packOutDir }));
-          return;
-        }
-
+        const suggestedFolderName = `${slugify(projectName || DEFAULT_PACKAGED_FOLDER_NAME)}-packed`;
         exportPhase = true;
         setStatusMessage(t('studio.status.exportingPackagedFolder'));
-        const suggestedFolderName = `${slugify(projectName || DEFAULT_PACKAGED_FOLDER_NAME)}-packed`;
-        const exportedFolderPath = await exportWorkspaceDirectory(packOutDir, suggestedFolderName);
+        const exportedFolderPath = await exportWorkspaceDirectory(
+          packOutDir,
+          suggestedFolderName,
+          exportWithDialog ? undefined : desktopSettings.workspacePath,
+        );
         if (!exportedFolderPath) {
           setStatusMessage(t('studio.status.exportCancelled'));
           return;
@@ -1374,21 +1373,20 @@ export const useStudioWorkflow = ({
           file.extension === targetExtension &&
           normalizePath(file.path).endsWith(`/${safeBase}.${targetExtension}`),
       );
-      if (!exportWithDialog) {
-        setStatusMessage(
-          t('studio.status.convertCompleteAt', { name: safeOutputName, path: outputPath }),
-        );
-        return;
-      }
-
       exportPhase = true;
       setStatusMessage(t('studio.status.exportingFile'));
-      const exportedFilePath = await exportWorkspaceFile(outputPath, safeOutputName);
+      const exportedFilePath = await exportWorkspaceFile(
+        outputPath,
+        safeOutputName,
+        exportWithDialog ? undefined : desktopSettings.workspacePath,
+      );
       if (!exportedFilePath) {
         setStatusMessage(t('studio.status.exportCancelled'));
         return;
       }
-      setStatusMessage(t('studio.status.exportComplete', { name: safeOutputName }));
+      setStatusMessage(
+        t('studio.status.convertCompleteAt', { name: safeOutputName, path: exportedFilePath }),
+      );
     } catch (error) {
       if (failedOutput && !exportPhase) {
         const advice = buildErrorAdvice({

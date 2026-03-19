@@ -678,14 +678,16 @@ pub fn pick_directory() -> Result<Option<String>, String> {
 pub fn export_workspace_file(
     path: String,
     suggested_name: Option<String>,
+    target_dir: Option<String>,
 ) -> Result<Option<String>, String> {
-    workspace::export_workspace_file(&path, suggested_name.as_deref())
+    workspace::export_workspace_file(&path, suggested_name.as_deref(), target_dir.as_deref())
 }
 
 #[tauri::command]
 pub fn export_workspace_directory(
     path: String,
     suggested_name: Option<String>,
+    target_dir: Option<String>,
 ) -> Result<Option<String>, String> {
-    workspace::export_workspace_directory(&path, suggested_name.as_deref())
+    workspace::export_workspace_directory(&path, suggested_name.as_deref(), target_dir.as_deref())
 }

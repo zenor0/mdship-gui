@@ -353,6 +353,7 @@ pub fn read_workspace_file_base64(path: &str) -> Result<String, String> {
 pub fn export_workspace_file(
     path: &str,
     suggested_name: Option<&str>,
+    target_dir: Option<&str>,
 ) -> Result<Option<String>, String> {
     let source_path = PathBuf::from(path.trim());
     if !source_path.exists() {
@@ -369,11 +370,23 @@ pub fn export_workspace_file(
     }
 
     let default_file_name = resolve_export_file_name(&source_path, suggested_name, "output.bin");
-    let picked_target = FileDialog::new()
-        .set_file_name(&default_file_name)
-        .save_file();
-    let Some(target_path) = picked_target else {
-        return Ok(None);
+    let target_path = if let Some(target_dir) = target_dir {
+        let export_root = resolve_auto_export_root(Some(target_dir))?;
+        fs::create_dir_all(&export_root).map_err(|err| {
+            format!(
+                "failed to create export root directory {}: {err}",
+                export_root.display()
+            )
+        })?;
+        dedupe_export_file_path(&export_root, &default_file_name)
+    } else {
+        let picked_target = FileDialog::new()
+            .set_file_name(&default_file_name)
+            .save_file();
+        let Some(target_path) = picked_target else {
+            return Ok(None);
+        };
+        target_path
     };
 
     if let Some(parent) = target_path.parent() {
@@ -399,6 +412,7 @@ pub fn export_workspace_file(
 pub fn export_workspace_directory(
     path: &str,
     suggested_name: Option<&str>,
+    target_dir: Option<&str>,
 ) -> Result<Option<String>, String> {
     let source_dir = PathBuf::from(path.trim());
     if !source_dir.exists() {
@@ -414,9 +428,21 @@ pub fn export_workspace_directory(
         ));
     }
 
-    let picked_parent = FileDialog::new().pick_folder();
-    let Some(target_parent) = picked_parent else {
-        return Ok(None);
+    let target_parent = if let Some(target_dir) = target_dir {
+        let export_root = resolve_auto_export_root(Some(target_dir))?;
+        fs::create_dir_all(&export_root).map_err(|err| {
+            format!(
+                "failed to create export root directory {}: {err}",
+                export_root.display()
+            )
+        })?;
+        export_root
+    } else {
+        let picked_parent = FileDialog::new().pick_folder();
+        let Some(target_parent) = picked_parent else {
+            return Ok(None);
+        };
+        target_parent
     };
 
     let source_name = source_dir
@@ -515,6 +541,38 @@ fn dedupe_export_directory_path(parent: &Path, base_name: &str) -> PathBuf {
     }
 }
 
+fn dedupe_export_file_path(parent: &Path, file_name: &str) -> PathBuf {
+    let sanitized_name = sanitize_file_name(file_name, "output.bin");
+    let initial = parent.join(&sanitized_name);
+    if !initial.exists() {
+        return initial;
+    }
+
+    let candidate_path = Path::new(&sanitized_name);
+    let stem = candidate_path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or("output");
+    let extension = candidate_path
+        .extension()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.trim().is_empty());
+
+    let mut index = 1;
+    loop {
+        let candidate_name = match extension {
+            Some(extension) => format!("{stem}-{index}.{extension}"),
+            None => format!("{stem}-{index}"),
+        };
+        let candidate = parent.join(candidate_name);
+        if !candidate.exists() {
+            return candidate;
+        }
+        index += 1;
+    }
+}
+
 fn copy_directory_recursive(source: &Path, target: &Path) -> Result<(), String> {
     fs::create_dir_all(target).map_err(|err| {
         format!(
@@ -529,6 +587,9 @@ fn copy_directory_recursive(source: &Path, target: &Path) -> Result<(), String> 
         let entry = entry_result
             .map_err(|err| format!("failed to read source entry in {}: {err}", source.display()))?;
         let source_path = entry.path();
+        if is_internal_workspace_path(&source_path) {
+            continue;
+        }
         let target_path = target.join(entry.file_name());
         let metadata = entry
             .metadata()
@@ -625,6 +686,45 @@ fn workspaces_root(app: &AppHandle) -> Result<PathBuf, String> {
         .app_cache_dir()
         .map_err(|err| format!("failed to resolve app cache dir: {err}"))?
         .join(WORKSPACES_DIR_NAME))
+}
+
+fn default_workspace_root() -> Result<PathBuf, String> {
+    if let Some(path) = dirs::document_dir() {
+        return Ok(path.join("MDShip").join("Workspace"));
+    }
+
+    if let Some(path) = dirs::home_dir() {
+        return Ok(path.join("Documents").join("MDShip").join("Workspace"));
+    }
+
+    Err("failed to resolve default workspace directory".to_string())
+}
+
+fn expand_user_path(path: &str) -> Result<PathBuf, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return default_workspace_root();
+    }
+
+    if trimmed == "~" {
+        return dirs::home_dir().ok_or_else(|| "failed to resolve user home directory".to_string());
+    }
+
+    if let Some(suffix) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
+        let home_dir =
+            dirs::home_dir().ok_or_else(|| "failed to resolve user home directory".to_string())?;
+        return Ok(home_dir.join(suffix));
+    }
+
+    Ok(PathBuf::from(trimmed))
+}
+
+fn resolve_auto_export_root(target_dir: Option<&str>) -> Result<PathBuf, String> {
+    let raw_value = target_dir.unwrap_or_default();
+    expand_user_path(raw_value)
 }
 
 fn usage_file_path(workspace_root: &Path) -> PathBuf {

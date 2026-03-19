@@ -778,6 +778,26 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
+  const handlePickWorkspaceRoot = async () => {
+    if (!isDesktopRuntime()) {
+      return;
+    }
+
+    try {
+      const path = await pickDirectory();
+      if (!path) {
+        return;
+      }
+      handleChange('workspacePath', path);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await showAlert({
+        title: t('settings.runtime.installRootPickFailedTitle'),
+        message: message || t('settings.runtime.installRootPickFailedMessage'),
+      });
+    }
+  };
+
   const tabLabelMap: Record<SettingsTab, string> = {
     general: t('settings.tabs.general'),
     storage: t('settings.tabs.storage'),
@@ -957,7 +977,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   onChange={(e) => handleChange('workspacePath', e.target.value)}
                   className="flex-1 font-mono text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800"
                 />
-                <Button variant="secondary" size="sm" className="shrink-0">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => void handlePickWorkspaceRoot()}
+                >
                   <FolderOpen className="w-4 h-4 mr-2" /> {t('settings.actions.browse')}
                 </Button>
               </div>

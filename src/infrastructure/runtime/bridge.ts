@@ -339,20 +339,30 @@ export const saveAppSettings = async (settings: AppSettingsPayload): Promise<voi
 export const exportWorkspaceFile = async (
   path: string,
   suggestedName?: string,
+  targetDir?: string,
 ): Promise<string | null> =>
   invokeDesktop<string | null>(
     'export_workspace_file',
-    { path, suggestedName: suggestedName?.trim() || null },
+    {
+      path,
+      suggestedName: suggestedName?.trim() || null,
+      targetDir: targetDir === undefined ? null : targetDir,
+    },
     'exportWorkspaceFile',
   );
 
 export const exportWorkspaceDirectory = async (
   path: string,
   suggestedName?: string,
+  targetDir?: string,
 ): Promise<string | null> =>
   invokeDesktop<string | null>(
     'export_workspace_directory',
-    { path, suggestedName: suggestedName?.trim() || null },
+    {
+      path,
+      suggestedName: suggestedName?.trim() || null,
+      targetDir: targetDir === undefined ? null : targetDir,
+    },
     'exportWorkspaceDirectory',
   );
 
