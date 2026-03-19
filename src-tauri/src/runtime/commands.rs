@@ -12,9 +12,11 @@ use crate::runtime::binary;
 use crate::runtime::settings;
 use crate::runtime::tooling;
 use crate::runtime::types::{
-    CreateWorkspaceOutput, CreateWorkspaceRequest, InstallManagedRuntimeToolRequest,
-    ManagedRuntimeTool, ManagedToolConfig, MdshipCommandOutput, MdshipCommandRequest,
-    MdshipStructuredError, PickedAssetFolder, PickedTextFile, WorkspaceFileEntry,
+    CleanupWorkspaceCacheRequest, CleanupWorkspaceCacheResult, CreateWorkspaceOutput,
+    CreateWorkspaceRequest, InstallManagedRuntimeToolRequest, ManagedRuntimeTool,
+    ManagedToolConfig, MdshipCommandOutput, MdshipCommandRequest, MdshipStructuredError,
+    PickedAssetFolder, PickedTextFile, WorkspaceCacheSummary, WorkspaceFileEntry,
+    WorkspaceHistoryEntry,
 };
 use crate::runtime::workspace;
 
@@ -200,6 +202,11 @@ fn configure_mdship_command(command: &mut Command) {
     #[cfg(target_os = "windows")]
     {
         command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = command;
     }
 }
 
@@ -580,8 +587,29 @@ pub fn create_mdship_workspace(
 }
 
 #[tauri::command]
-pub fn list_workspace_files(root_dir: String) -> Result<Vec<WorkspaceFileEntry>, String> {
-    workspace::list_workspace_files(&root_dir)
+pub fn list_workspace_files(
+    app: AppHandle,
+    root_dir: String,
+) -> Result<Vec<WorkspaceFileEntry>, String> {
+    workspace::list_workspace_files(&app, &root_dir)
+}
+
+#[tauri::command]
+pub fn list_workspace_history(app: AppHandle) -> Result<Vec<WorkspaceHistoryEntry>, String> {
+    workspace::list_workspace_history(&app)
+}
+
+#[tauri::command]
+pub fn get_workspace_cache_summary(app: AppHandle) -> Result<WorkspaceCacheSummary, String> {
+    workspace::workspace_cache_summary(&app)
+}
+
+#[tauri::command]
+pub fn cleanup_workspace_cache(
+    app: AppHandle,
+    request: CleanupWorkspaceCacheRequest,
+) -> Result<CleanupWorkspaceCacheResult, String> {
+    workspace::cleanup_workspace_cache(&app, request)
 }
 
 #[tauri::command]

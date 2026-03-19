@@ -123,6 +123,31 @@ export interface WorkspaceFileEntry {
   size: number | null;
 }
 
+export interface WorkspaceHistoryEntry {
+  path: string;
+  name: string;
+  updatedAtUnixMs: number;
+  sizeBytes: number;
+}
+
+export interface WorkspaceCacheSummary {
+  workspaceCount: number;
+  totalBytes: number;
+}
+
+export interface CleanupWorkspaceCacheRequest {
+  keepHistory: boolean;
+  maxEntries?: number;
+  maxTotalBytes?: number;
+  preservePaths?: string[];
+}
+
+export interface CleanupWorkspaceCacheResult {
+  removedPaths: string[];
+  workspaceCount: number;
+  totalBytes: number;
+}
+
 export interface PickedTextFile {
   path: string;
   fileName: string;
@@ -250,6 +275,36 @@ export const createWorkspace = async (
 
 export const listWorkspaceFiles = async (rootDir: string): Promise<WorkspaceFileEntry[]> =>
   invokeDesktop<WorkspaceFileEntry[]>('list_workspace_files', { rootDir }, 'listWorkspaceFiles');
+
+export const listWorkspaceHistory = async (): Promise<WorkspaceHistoryEntry[]> =>
+  invokeDesktop<WorkspaceHistoryEntry[]>(
+    'list_workspace_history',
+    undefined,
+    'listWorkspaceHistory',
+  );
+
+export const getWorkspaceCacheSummary = async (): Promise<WorkspaceCacheSummary> =>
+  invokeDesktop<WorkspaceCacheSummary>(
+    'get_workspace_cache_summary',
+    undefined,
+    'getWorkspaceCacheSummary',
+  );
+
+export const cleanupWorkspaceCache = async (
+  request: CleanupWorkspaceCacheRequest,
+): Promise<CleanupWorkspaceCacheResult> =>
+  invokeDesktop<CleanupWorkspaceCacheResult>(
+    'cleanup_workspace_cache',
+    {
+      request: {
+        keepHistory: request.keepHistory,
+        maxEntries: request.maxEntries ?? null,
+        maxTotalBytes: request.maxTotalBytes ?? null,
+        preservePaths: request.preservePaths ?? [],
+      },
+    },
+    'cleanupWorkspaceCache',
+  );
 
 export const readWorkspaceTextFile = async (path: string): Promise<string> =>
   invokeDesktop<string>('read_workspace_text_file', { path }, 'readWorkspaceTextFile');

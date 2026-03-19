@@ -99,6 +99,7 @@ interface UseStudioWorkflowResult {
   handleAssetRemove: (id: string) => void;
   handleReplaceResource: (resourcePath: string, assetId: string) => void;
   handleIgnoreResource: (resourcePath: string, ignored: boolean) => void;
+  handleLoadWorkspaceHistory: (workspacePath: string) => Promise<void>;
   handleConvert: () => Promise<void>;
   handleViewSwitch: (targetMode: ViewMode) => Promise<void>;
   handleReset: () => void;
@@ -286,6 +287,12 @@ const getParentDirectory = (filePath: string): string | null => {
     return `${parent}${trimmed[separatorIndex]}`;
   }
   return parent;
+};
+
+const joinWorkspacePath = (workspaceRoot: string, relativePath: string): string => {
+  const normalizedWorkspace = workspaceRoot.replace(/[\\/]+$/, '');
+  const normalizedRelative = relativePath.replace(/^[/\\]+/, '');
+  return normalizedRelative ? `${normalizedWorkspace}/${normalizedRelative}` : normalizedWorkspace;
 };
 
 const isAbsolutePath = (value: string): boolean => /^([a-zA-Z]:[\\/]|\/)/.test(value);
@@ -789,6 +796,13 @@ export const useStudioWorkflow = ({
     [],
   );
 
+  const loadWorkspaceSnapshot = useCallback(async (rootPath: string) => {
+    const entries = await listWorkspaceFiles(rootPath);
+    const mapped = toProjectFiles(entries);
+    const allFiles = flattenProjectFiles(mapped).filter((file) => file.type === 'file');
+    return { mapped, allFiles };
+  }, []);
+
   const syncResourcesFromPreflight = useCallback((report: MdshipPreflightReport | null) => {
     if (!report) return;
 
@@ -1193,6 +1207,85 @@ export const useStudioWorkflow = ({
     t,
   ]);
 
+  const handleLoadWorkspaceHistory = useCallback(
+    async (workspacePath: string) => {
+      preflightRunIdRef.current += 1;
+      setLastError(null);
+      setStatusMessage('');
+      setAssets([]);
+      setResources([]);
+      setSelectedResourcePath(null);
+      setRuntimeReady(false);
+
+      const { mapped, allFiles } = await loadWorkspaceSnapshot(workspacePath);
+      setProjectFiles(mapped);
+
+      const inputMarkdownFile = allFiles.find(
+        (file) =>
+          file.path.startsWith('/input/') &&
+          (file.extension === 'md' || file.extension === 'markdown'),
+      );
+      if (!inputMarkdownFile) {
+        throw new Error('history workspace is missing input markdown');
+      }
+
+      const inputMarkdownPath = joinWorkspacePath(workspacePath, inputMarkdownFile.path);
+      const markdownContent = await readWorkspaceTextFile(inputMarkdownPath);
+      const syntheticMainFile = new File([markdownContent], inputMarkdownFile.name, {
+        type: 'text/markdown',
+      });
+      setMainFile(syntheticMainFile);
+      setMainFileSourcePath(inputMarkdownPath);
+      mdContentRef.current = markdownContent;
+      setMdContent(markdownContent);
+
+      const bibliographyFile = allFiles.find(
+        (file) => file.path.startsWith('/input/') && file.extension === 'bib',
+      );
+      if (bibliographyFile) {
+        const bibliographyPath = joinWorkspacePath(workspacePath, bibliographyFile.path);
+        const bibliographyContent = await readWorkspaceTextFile(bibliographyPath);
+        setBibFile(new File([bibliographyContent], bibliographyFile.name, { type: 'text/plain' }));
+      } else {
+        setBibFile(null);
+      }
+
+      const reportFile = allFiles.find((file) => file.path === '/pack-preflight-report.json');
+      const report = reportFile
+        ? await readPreflightReport(joinWorkspacePath(workspacePath, reportFile.path))
+        : null;
+      syncResourcesFromPreflight(report);
+
+      const packedDocumentPath = resolvePackedDocumentPath(
+        workspacePath,
+        getPreflightDocument(report),
+      );
+      const preferredPackedDocument = normalizePath(packedDocumentPath).toLowerCase();
+      const projectLabel = inputMarkdownFile.name.replace(/\.[^/.]+$/, '').trim();
+      const outputExtension =
+        convertTarget === 'packaged-folder' ? 'pdf' : TARGET_EXTENSION_MAP[convertTarget];
+
+      setProjectName(projectLabel || t('studio.untitledProject'));
+      setOutputFileName(`${slugify(projectLabel || 'output')}.${outputExtension}`);
+      setWorkspaceDir(workspacePath);
+      setPackOutDir(workspacePath);
+      setPackedDocumentPath(packedDocumentPath);
+
+      const preferredFile =
+        allFiles.find(
+          (file) =>
+            joinWorkspacePath(workspacePath, file.path).toLowerCase() === preferredPackedDocument,
+        ) ||
+        allFiles.find((file) => file.extension === 'pdf') ||
+        allFiles.find((file) => file.extension === 'json') ||
+        allFiles[0] ||
+        null;
+      setSelectedResultFile(preferredFile);
+      setViewMode('preview');
+    },
+    [convertTarget, loadWorkspaceSnapshot, readPreflightReport, syncResourcesFromPreflight, t],
+  );
+
   const handleConvert = useCallback(async () => {
     if (!workspaceDir || !packOutDir || !packedDocumentPath) {
       setLastError(t('studio.packFirstError'));
@@ -1412,6 +1505,7 @@ export const useStudioWorkflow = ({
     handleAssetRemove,
     handleReplaceResource,
     handleIgnoreResource,
+    handleLoadWorkspaceHistory,
     handleConvert,
     handleViewSwitch,
     handleReset,

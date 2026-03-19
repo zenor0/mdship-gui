@@ -2,17 +2,21 @@ use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
 use rfd::FileDialog;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 use crate::runtime::types::{
-    CreateWorkspaceOutput, CreateWorkspaceRequest, WorkspaceAssetPath, WorkspaceFileEntry,
+    CleanupWorkspaceCacheRequest, CleanupWorkspaceCacheResult, CreateWorkspaceOutput,
+    CreateWorkspaceRequest, WorkspaceAssetPath, WorkspaceCacheSummary, WorkspaceFileEntry,
+    WorkspaceHistoryEntry,
 };
 
 const TEXT_PREVIEW_LIMIT_BYTES: usize = 262_144;
 const BINARY_PREVIEW_LIMIT_BYTES: usize = 268_435_456;
 const WORKSPACES_DIR_NAME: &str = "workspaces";
+const WORKSPACE_USAGE_FILE_NAME: &str = ".mdship-workspace-usage";
 
 pub fn create_workspace(
     app: &AppHandle,
@@ -29,6 +33,7 @@ pub fn create_workspace(
 
     let project_name = sanitize_project_name(project_name.as_deref().unwrap_or("project"));
     let workspace_dir = create_workspace_dir(app, &project_name)?;
+    touch_workspace_usage(&workspace_dir)?;
 
     let input_dir = workspace_dir.join("input");
     let assets_dir = workspace_dir.join("assets");
@@ -109,11 +114,7 @@ pub fn create_workspace(
 }
 
 fn create_workspace_dir(app: &AppHandle, project_name: &str) -> Result<PathBuf, String> {
-    let workspaces_root = app
-        .path()
-        .app_cache_dir()
-        .map_err(|err| format!("failed to resolve app cache dir: {err}"))?
-        .join(WORKSPACES_DIR_NAME);
+    let workspaces_root = workspaces_root(app)?;
     fs::create_dir_all(&workspaces_root).map_err(|err| {
         format!(
             "failed to create workspaces root {}: {err}",
@@ -152,7 +153,10 @@ fn create_workspace_dir(app: &AppHandle, project_name: &str) -> Result<PathBuf, 
     ))
 }
 
-pub fn list_workspace_files(root_dir: &str) -> Result<Vec<WorkspaceFileEntry>, String> {
+pub fn list_workspace_files(
+    app: &AppHandle,
+    root_dir: &str,
+) -> Result<Vec<WorkspaceFileEntry>, String> {
     let root = PathBuf::from(root_dir.trim());
     if !root.exists() {
         return Err(format!("workspace does not exist: {}", root.display()));
@@ -161,7 +165,141 @@ pub fn list_workspace_files(root_dir: &str) -> Result<Vec<WorkspaceFileEntry>, S
         return Err(format!("workspace is not a directory: {}", root.display()));
     }
 
+    if is_workspace_under_history_root(app, &root) {
+        touch_workspace_usage(&root)?;
+    }
+
     collect_workspace_entries(&root, &root)
+}
+
+pub fn list_workspace_history(app: &AppHandle) -> Result<Vec<WorkspaceHistoryEntry>, String> {
+    let root = workspaces_root(app)?;
+    if !root.exists() {
+        return Ok(Vec::new());
+    }
+
+    let mut entries = list_workspace_roots(&root)?
+        .into_iter()
+        .map(|path| workspace_history_entry(&path))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by(|left, right| right.updated_at_unix_ms.cmp(&left.updated_at_unix_ms));
+    Ok(entries)
+}
+
+pub fn workspace_cache_summary(app: &AppHandle) -> Result<WorkspaceCacheSummary, String> {
+    let root = workspaces_root(app)?;
+    if !root.exists() {
+        return Ok(WorkspaceCacheSummary {
+            workspace_count: 0,
+            total_bytes: 0,
+        });
+    }
+
+    let mut total_bytes = 0u64;
+    let mut workspace_count = 0usize;
+    for path in list_workspace_roots(&root)? {
+        total_bytes = total_bytes.saturating_add(compute_directory_size(&path)?);
+        workspace_count += 1;
+    }
+
+    Ok(WorkspaceCacheSummary {
+        workspace_count,
+        total_bytes,
+    })
+}
+
+pub fn cleanup_workspace_cache(
+    app: &AppHandle,
+    request: CleanupWorkspaceCacheRequest,
+) -> Result<CleanupWorkspaceCacheResult, String> {
+    let root = workspaces_root(app)?;
+    if !root.exists() {
+        return Ok(CleanupWorkspaceCacheResult {
+            removed_paths: Vec::new(),
+            workspace_count: 0,
+            total_bytes: 0,
+        });
+    }
+
+    let preserved = request
+        .preserve_paths
+        .unwrap_or_default()
+        .into_iter()
+        .map(PathBuf::from)
+        .collect::<Vec<_>>();
+
+    let mut entries = list_workspace_roots(&root)?
+        .into_iter()
+        .map(|path| workspace_cleanup_entry(&path))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut removed_paths = Vec::new();
+    if !request.keep_history {
+        for entry in &entries {
+            if is_preserved_path(&entry.path, &preserved) {
+                continue;
+            }
+            remove_workspace_dir(&entry.path)?;
+            removed_paths.push(entry.path.display().to_string());
+        }
+    } else {
+        entries.sort_by(|left, right| right.last_used_at_unix_ms.cmp(&left.last_used_at_unix_ms));
+
+        let max_entries = request.max_entries.unwrap_or(usize::MAX);
+        let max_total_bytes = request.max_total_bytes.unwrap_or(u64::MAX);
+
+        let mut keep_flags = vec![true; entries.len()];
+        let mut kept_count = entries.len();
+
+        if max_entries < kept_count {
+            for index in (0..entries.len()).rev() {
+                if kept_count <= max_entries {
+                    break;
+                }
+                if is_preserved_path(&entries[index].path, &preserved) {
+                    continue;
+                }
+                keep_flags[index] = false;
+                kept_count -= 1;
+            }
+        }
+
+        let mut kept_total_bytes = entries
+            .iter()
+            .zip(keep_flags.iter())
+            .filter(|(_, keep)| **keep)
+            .fold(0u64, |total, (entry, _)| {
+                total.saturating_add(entry.size_bytes)
+            });
+
+        if kept_total_bytes > max_total_bytes {
+            for index in (0..entries.len()).rev() {
+                if kept_total_bytes <= max_total_bytes {
+                    break;
+                }
+                if !keep_flags[index] || is_preserved_path(&entries[index].path, &preserved) {
+                    continue;
+                }
+                keep_flags[index] = false;
+                kept_total_bytes = kept_total_bytes.saturating_sub(entries[index].size_bytes);
+            }
+        }
+
+        for (entry, keep) in entries.iter().zip(keep_flags.iter()) {
+            if *keep {
+                continue;
+            }
+            remove_workspace_dir(&entry.path)?;
+            removed_paths.push(entry.path.display().to_string());
+        }
+    }
+
+    let summary = workspace_cache_summary(app)?;
+    Ok(CleanupWorkspaceCacheResult {
+        removed_paths,
+        workspace_count: summary.workspace_count,
+        total_bytes: summary.total_bytes,
+    })
 }
 
 pub fn read_workspace_text_file(path: &str) -> Result<String, String> {
@@ -314,6 +452,9 @@ fn collect_workspace_entries(
             )
         })?;
         let path = entry.path();
+        if is_internal_workspace_path(&path) {
+            continue;
+        }
         let metadata = entry
             .metadata()
             .map_err(|err| format!("failed to read metadata {}: {err}", path.display()))?;
@@ -478,11 +619,183 @@ fn read_file_preview(path: &Path) -> Result<String, String> {
     Ok(text)
 }
 
+fn workspaces_root(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_cache_dir()
+        .map_err(|err| format!("failed to resolve app cache dir: {err}"))?
+        .join(WORKSPACES_DIR_NAME))
+}
+
+fn usage_file_path(workspace_root: &Path) -> PathBuf {
+    workspace_root.join(WORKSPACE_USAGE_FILE_NAME)
+}
+
+fn touch_workspace_usage(workspace_root: &Path) -> Result<(), String> {
+    let payload = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis().to_string())
+        .unwrap_or_else(|_| "0".to_string());
+    fs::write(usage_file_path(workspace_root), payload).map_err(|err| {
+        format!(
+            "failed to update workspace usage marker {}: {err}",
+            workspace_root.display()
+        )
+    })
+}
+
+fn is_workspace_under_history_root(app: &AppHandle, root: &Path) -> bool {
+    workspaces_root(app)
+        .ok()
+        .map(|history_root| root.starts_with(&history_root))
+        .unwrap_or(false)
+}
+
+fn is_internal_workspace_path(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|value| value.to_str())
+        .map(|value| value == WORKSPACE_USAGE_FILE_NAME)
+        .unwrap_or(false)
+}
+
+fn list_workspace_roots(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut results = Vec::new();
+    for entry_result in
+        fs::read_dir(root).map_err(|err| format!("failed to read {}: {err}", root.display()))?
+    {
+        let entry = entry_result
+            .map_err(|err| format!("failed to read entry in {}: {err}", root.display()))?;
+        let path = entry.path();
+        if !entry
+            .file_type()
+            .map_err(|err| format!("failed to inspect {}: {err}", path.display()))?
+            .is_dir()
+        {
+            continue;
+        }
+        results.push(path);
+    }
+    Ok(results)
+}
+
+fn compute_directory_size(root: &Path) -> Result<u64, String> {
+    let mut total = 0u64;
+    let mut stack = vec![root.to_path_buf()];
+
+    while let Some(current) = stack.pop() {
+        for entry_result in fs::read_dir(&current)
+            .map_err(|err| format!("failed to read {}: {err}", current.display()))?
+        {
+            let entry = entry_result
+                .map_err(|err| format!("failed to read entry in {}: {err}", current.display()))?;
+            let path = entry.path();
+            if is_internal_workspace_path(&path) {
+                continue;
+            }
+            let metadata = entry
+                .metadata()
+                .map_err(|err| format!("failed to read metadata {}: {err}", path.display()))?;
+            if metadata.is_dir() {
+                stack.push(path);
+            } else {
+                total = total.saturating_add(metadata.len());
+            }
+        }
+    }
+
+    Ok(total)
+}
+
+fn workspace_last_used_at_unix_ms(root: &Path) -> Result<u64, String> {
+    let usage_file = usage_file_path(root);
+    let target = if usage_file.is_file() {
+        usage_file
+    } else {
+        root.to_path_buf()
+    };
+    let modified = fs::metadata(&target)
+        .map_err(|err| format!("failed to read metadata {}: {err}", target.display()))?
+        .modified()
+        .map_err(|err| format!("failed to read modified time {}: {err}", target.display()))?;
+    Ok(modified
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis() as u64)
+        .unwrap_or(0))
+}
+
+fn derive_workspace_name(root: &Path) -> String {
+    let input_dir = root.join("input");
+    if input_dir.is_dir() {
+        if let Ok(entries) = fs::read_dir(&input_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let extension = path
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .map(|value| value.to_ascii_lowercase());
+                if matches!(extension.as_deref(), Some("md" | "markdown")) {
+                    if let Some(stem) = path.file_stem().and_then(|value| value.to_str()) {
+                        let trimmed = stem.trim();
+                        if !trimmed.is_empty() {
+                            return trimmed.to_string();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    root.file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("workspace")
+        .to_string()
+}
+
+fn workspace_history_entry(root: &Path) -> Result<WorkspaceHistoryEntry, String> {
+    Ok(WorkspaceHistoryEntry {
+        path: root.display().to_string(),
+        name: derive_workspace_name(root),
+        updated_at_unix_ms: workspace_last_used_at_unix_ms(root)?,
+        size_bytes: compute_directory_size(root)?,
+    })
+}
+
+struct WorkspaceCleanupEntry {
+    path: PathBuf,
+    last_used_at_unix_ms: u64,
+    size_bytes: u64,
+}
+
+fn workspace_cleanup_entry(root: &Path) -> Result<WorkspaceCleanupEntry, String> {
+    Ok(WorkspaceCleanupEntry {
+        path: root.to_path_buf(),
+        last_used_at_unix_ms: workspace_last_used_at_unix_ms(root)?,
+        size_bytes: compute_directory_size(root)?,
+    })
+}
+
+fn is_preserved_path(path: &Path, preserved: &[PathBuf]) -> bool {
+    preserved.iter().any(|candidate| candidate == path)
+}
+
+fn remove_workspace_dir(path: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!(
+            "failed to remove workspace {}: {err}",
+            path.display()
+        )),
+    }
+}
+
 fn is_text_extension(extension: &str) -> bool {
     matches!(
         extension,
-        "md"
-            | "markdown"
+        "md" | "markdown"
             | "json"
             | "txt"
             | "text"
@@ -629,7 +942,8 @@ fn sanitize_project_name(input: &str) -> String {
         if ch.is_control() {
             continue;
         }
-        if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || ch.is_whitespace() {
+        if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || ch.is_whitespace()
+        {
             sanitized.push('-');
         } else {
             sanitized.push(ch);

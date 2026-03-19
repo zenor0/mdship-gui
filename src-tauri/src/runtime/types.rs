@@ -142,6 +142,40 @@ pub struct WorkspaceFileEntry {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct WorkspaceHistoryEntry {
+    pub path: String,
+    pub name: String,
+    pub updated_at_unix_ms: u64,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceCacheSummary {
+    pub workspace_count: usize,
+    pub total_bytes: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupWorkspaceCacheRequest {
+    #[serde(default)]
+    pub keep_history: bool,
+    pub max_entries: Option<usize>,
+    pub max_total_bytes: Option<u64>,
+    pub preserve_paths: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupWorkspaceCacheResult {
+    pub removed_paths: Vec<String>,
+    pub workspace_count: usize,
+    pub total_bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PickedTextFile {
     pub path: String,
     pub file_name: String,

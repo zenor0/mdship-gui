@@ -18,13 +18,19 @@ interface StudioViewProps {
   onShip: () => void;
   desktopSettings: DesktopSettings;
   homeNavigationVersion?: number;
+  historyWorkspacePath?: string | null;
+  historyWorkspaceVersion?: number;
   onProjectActivityChange?: (active: boolean) => void;
+  onWorkspaceDirChange?: (workspaceDir: string | null) => void;
 }
 
 export const StudioView: React.FC<StudioViewProps> = ({
   desktopSettings,
   homeNavigationVersion = 0,
+  historyWorkspacePath = null,
+  historyWorkspaceVersion = 0,
   onProjectActivityChange,
+  onWorkspaceDirChange,
 }) => {
   const { t } = useTranslation();
   const { showConfirm } = useDialog();
@@ -72,6 +78,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
     handleAssetRemove,
     handleReplaceResource,
     handleIgnoreResource,
+    handleLoadWorkspaceHistory,
     handleConvert,
     handleViewSwitch,
     handleReset,
@@ -80,6 +87,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
   const [leftPanelWidth, setLeftPanelWidth] = useState(30);
   const containerRef = useRef<HTMLDivElement>(null);
   const lastHomeNavigationVersionRef = useRef(homeNavigationVersion);
+  const lastHistoryWorkspaceVersionRef = useRef(historyWorkspaceVersion);
   const lastStatusToastRef = useRef('');
   const lastErrorToastRef = useRef('');
 
@@ -135,12 +143,34 @@ export const StudioView: React.FC<StudioViewProps> = ({
   ]);
 
   useEffect(() => {
+    onWorkspaceDirChange?.(workspaceDir);
+  }, [onWorkspaceDirChange, workspaceDir]);
+
+  useEffect(() => {
     if (homeNavigationVersion === lastHomeNavigationVersionRef.current) {
       return;
     }
     lastHomeNavigationVersionRef.current = homeNavigationVersion;
     handleReset();
   }, [handleReset, homeNavigationVersion]);
+
+  useEffect(() => {
+    if (historyWorkspaceVersion === lastHistoryWorkspaceVersionRef.current) {
+      return;
+    }
+    lastHistoryWorkspaceVersionRef.current = historyWorkspaceVersion;
+    if (!historyWorkspacePath) {
+      return;
+    }
+
+    void handleLoadWorkspaceHistory(historyWorkspacePath).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error(t('dialog.warning'), {
+        description: message || historyWorkspacePath,
+        duration: 8000,
+      });
+    });
+  }, [handleLoadWorkspaceHistory, historyWorkspacePath, historyWorkspaceVersion, t]);
 
   useEffect(() => {
     if (mainFile) {

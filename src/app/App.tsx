@@ -7,7 +7,14 @@ import { StudioView } from '../components/StudioView';
 import i18n, { resolveLanguagePreference } from '../shared/i18n';
 import { useTranslation } from 'react-i18next';
 import { useDialog } from '../components/DialogProvider';
-import { isDesktopRuntime, loadAppSettings, saveAppSettings } from '../infrastructure/runtime';
+import {
+  cleanupWorkspaceCache,
+  isDesktopRuntime,
+  listWorkspaceHistory,
+  loadAppSettings,
+  saveAppSettings,
+  WorkspaceHistoryEntry,
+} from '../infrastructure/runtime';
 import { DESKTOP_SETTINGS_STORAGE_KEY, normalizeDesktopSettings } from '../shared/desktop-settings';
 
 const App: React.FC = () => {
@@ -40,6 +47,13 @@ const App: React.FC = () => {
   const [settingsHydrated, setSettingsHydrated] = useState(() => !isDesktopRuntime());
   const [hasActiveProject, setHasActiveProject] = useState(false);
   const [homeNavigationVersion, setHomeNavigationVersion] = useState(0);
+  const [activeWorkspaceDir, setActiveWorkspaceDir] = useState<string | null>(null);
+  const [historyEntries, setHistoryEntries] = useState<WorkspaceHistoryEntry[]>([]);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [historyWorkspacePath, setHistoryWorkspacePath] = useState<string | null>(null);
+  const [historyWorkspaceVersion, setHistoryWorkspaceVersion] = useState(0);
+
+  const workspaceCacheLimitBytes = Math.max(0, desktopSettings?.storageLimitGB || 0) * 1024 ** 3;
 
   useEffect(() => {
     if (!isDesktopRuntime()) {
@@ -112,6 +126,21 @@ const App: React.FC = () => {
   }, [desktopSettings, settingsHydrated]);
 
   useEffect(() => {
+    if (!desktopSettings || !settingsHydrated || !isDesktopRuntime()) {
+      return;
+    }
+
+    void cleanupWorkspaceCache({
+      keepHistory: desktopSettings.keepHistory,
+      maxEntries: desktopSettings.keepHistory ? desktopSettings.historyRetentionCount : 0,
+      maxTotalBytes: desktopSettings.keepHistory ? workspaceCacheLimitBytes : 0,
+      preservePaths: activeWorkspaceDir ? [activeWorkspaceDir] : [],
+    }).catch((error) => {
+      console.warn('[mdship] failed to apply workspace cache policy', error);
+    });
+  }, [activeWorkspaceDir, desktopSettings, settingsHydrated, workspaceCacheLimitBytes]);
+
+  useEffect(() => {
     if (!desktopSettings) {
       return;
     }
@@ -127,19 +156,71 @@ const App: React.FC = () => {
       });
   }, [desktopSettings?.language]);
 
-  // Connect History Event Listener
   useEffect(() => {
-    const handleLoadHistory = () => {
-      // Mock loading a previous state
-      setIsHistoryOpen(false);
+    if (!isDesktopRuntime() || !isHistoryOpen || !desktopSettings || !settingsHydrated) {
+      return;
+    }
+
+    let active = true;
+    setIsHistoryLoading(true);
+
+    void (async () => {
+      try {
+        await cleanupWorkspaceCache({
+          keepHistory: desktopSettings.keepHistory,
+          maxEntries: desktopSettings.keepHistory ? desktopSettings.historyRetentionCount : 0,
+          maxTotalBytes: desktopSettings.keepHistory ? workspaceCacheLimitBytes : 0,
+          preservePaths: activeWorkspaceDir ? [activeWorkspaceDir] : [],
+        });
+        const entries = await listWorkspaceHistory();
+        if (active) {
+          setHistoryEntries(entries);
+        }
+      } catch (error) {
+        if (active) {
+          console.warn('[mdship] failed to refresh workspace history', error);
+          setHistoryEntries([]);
+        }
+      } finally {
+        if (active) {
+          setIsHistoryLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
     };
-    window.addEventListener('load-history-demo', handleLoadHistory);
-    return () => window.removeEventListener('load-history-demo', handleLoadHistory);
-  }, []);
+  }, [
+    activeWorkspaceDir,
+    desktopSettings,
+    isHistoryOpen,
+    settingsHydrated,
+    workspaceCacheLimitBytes,
+  ]);
 
   if (!desktopSettings) {
     return null;
   }
+
+  const handleSelectHistory = async (entry: WorkspaceHistoryEntry) => {
+    if (hasActiveProject && activeWorkspaceDir !== entry.path) {
+      const confirmed = await showConfirm({
+        title: t('titleBar.returnHomeTitle'),
+        message: t('titleBar.returnHomeMessage'),
+        confirmText: t('titleBar.returnHomeConfirm'),
+        cancelText: t('common.cancel'),
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    setShowSettings(false);
+    setIsHistoryOpen(false);
+    setHistoryWorkspacePath(entry.path);
+    setHistoryWorkspaceVersion((value) => value + 1);
+  };
 
   const handleNavigateHome = async () => {
     if (hasActiveProject) {
@@ -167,12 +248,19 @@ const App: React.FC = () => {
       onOpenSettings={() => setShowSettings(true)}
       isHistoryOpen={isHistoryOpen}
       onToggleHistory={() => setIsHistoryOpen((prev) => !prev)}
+      historyEntries={historyEntries}
+      isHistoryLoading={isHistoryLoading}
+      activeWorkspaceDir={activeWorkspaceDir}
+      onSelectHistory={(entry) => {
+        void handleSelectHistory(entry);
+      }}
     >
       <SettingsPanel
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
         settings={desktopSettings}
         onSave={setDesktopSettings}
+        activeWorkspaceDir={activeWorkspaceDir}
       />
 
       <div className="flex flex-col h-full">
@@ -182,6 +270,9 @@ const App: React.FC = () => {
             desktopSettings={desktopSettings}
             homeNavigationVersion={homeNavigationVersion}
             onProjectActivityChange={setHasActiveProject}
+            onWorkspaceDirChange={setActiveWorkspaceDir}
+            historyWorkspacePath={historyWorkspacePath}
+            historyWorkspaceVersion={historyWorkspaceVersion}
           />
         </div>
       </div>
