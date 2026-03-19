@@ -879,7 +879,10 @@ export const useStudioWorkflow = ({
       const markdownSourcePath =
         mainFileSourcePath || getNativeFilePath(mainFile) || workspace.inputMarkdownPath;
       const packCwd = getParentDirectory(markdownSourcePath) || workspace.workspaceDir;
-      const bibliographySourcePath = getNativeFilePath(bibFile) || workspace.bibliographyPath;
+      const bibliographySourcePath =
+        getNativeFilePath(bibFile) ||
+        workspace.bibliographyPath ||
+        desktopSettings.defaultBibliographyPath;
       const resourceMaps = resourceSnapshot.flatMap((resource) => {
         if (!resource.replacementAssetId || resource.ignored) return [];
         const mapped = nextAssetMap.get(resource.replacementAssetId);
