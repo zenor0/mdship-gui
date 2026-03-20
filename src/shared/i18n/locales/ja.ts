@@ -25,6 +25,7 @@ const ja: ResourceLanguage = {
     layout: {
       recentWorkspaces: '最近のワークスペース',
       recentPackages: '最近のパッケージ',
+      closeHistory: '履歴を閉じる',
       loadingHistory: '履歴を読み込み中...',
       emptyHistory: 'キャッシュされたワークスペースはまだありません。',
       hoursAgo: '{{count}}時間前',

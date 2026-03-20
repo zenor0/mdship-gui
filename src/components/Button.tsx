@@ -2,9 +2,7 @@ import React from 'react';
 import { Button as ShadcnButton } from './ui/button';
 import { cn } from '../lib/utils';
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
-  size?: 'sm' | 'md' | 'lg';
+interface ButtonProps extends React.ComponentPropsWithoutRef<typeof ShadcnButton> {
   isLoading?: boolean;
 }
 
