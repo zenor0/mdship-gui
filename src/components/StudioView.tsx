@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { FileAsset, ResourceItem, DesktopSettings, ProjectFile } from '../shared/types';
 import { UploadZone } from './UploadZone';
 import { isDesktopRuntime } from '../infrastructure/runtime';
-import { FileCode, GripVertical, Image as ImageIcon, RefreshCw, Search } from 'lucide-react';
+import { FileCode, Image as ImageIcon, RefreshCw, Search } from 'lucide-react';
 import { DebugPanel } from './studio/DebugPanel';
 import { ConfigurationPanel } from './studio/ConfigurationPanel';
 import { ArtifactsPanel } from './studio/ArtifactsPanel';
@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useStudioWorkflow } from './studio/useStudioWorkflow';
 import { useDialog } from './DialogProvider';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from './ui/resizable';
 
 interface StudioViewProps {
   onShip: () => void;
@@ -93,8 +94,6 @@ export const StudioView: React.FC<StudioViewProps> = ({
     handleReset,
   } = useStudioWorkflow({ desktopSettings, t, showConfirm });
 
-  const [leftPanelWidth, setLeftPanelWidth] = useState(30);
-  const containerRef = useRef<HTMLDivElement>(null);
   const lastHomeNavigationVersionRef = useRef(homeNavigationVersion);
   const lastHistoryWorkspaceVersionRef = useRef(historyWorkspaceVersion);
   const lastStatusToastRef = useRef('');
@@ -223,37 +222,6 @@ export const StudioView: React.FC<StudioViewProps> = ({
       duration: 4000,
     });
   }, [lastError, mainFile, quietStatusMessages, showLoading, statusMessage]);
-
-  const startResizing = useCallback(
-    (mouseDownEvent: React.MouseEvent) => {
-      mouseDownEvent.preventDefault();
-
-      const startX = mouseDownEvent.clientX;
-      const startWidth = leftPanelWidth;
-      const containerWidth = containerRef.current?.getBoundingClientRect().width || 0;
-
-      const doDrag = (mouseMoveEvent: MouseEvent) => {
-        if (!containerWidth) return;
-        const deltaX = mouseMoveEvent.clientX - startX;
-        const deltaPercent = (deltaX / containerWidth) * 100;
-        const newWidth = Math.min(60, Math.max(20, startWidth + deltaPercent));
-        setLeftPanelWidth(newWidth);
-      };
-
-      const stopDrag = () => {
-        document.removeEventListener('mousemove', doDrag);
-        document.removeEventListener('mouseup', stopDrag);
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-      };
-
-      document.addEventListener('mousemove', doDrag);
-      document.addEventListener('mouseup', stopDrag);
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-    },
-    [leftPanelWidth],
-  );
 
   const triggerReplace = useCallback((path: string) => {
     setReplacingPath(path);
@@ -439,142 +407,141 @@ export const StudioView: React.FC<StudioViewProps> = ({
                 onExportWithDialogChange={setExportWithDialog}
               />
 
-              <div className="flex-1 overflow-hidden flex" ref={containerRef}>
-                <div
-                  style={{ width: `${leftPanelWidth}%`, perspective: '1200px' }}
-                  className="bg-zinc-50/50 dark:bg-zinc-900/50 flex flex-col min-w-[250px] relative z-20"
+              <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+                <ResizablePanel
+                  defaultSize="32%"
+                  minSize="24%"
+                  className="min-h-0 min-w-0 bg-zinc-50/50 dark:bg-zinc-900/50"
                 >
-                  <motion.div
-                    className="w-full h-full relative"
-                    animate={{
-                      scale: showLoading ? 0.85 : 1,
-                      borderRadius: showLoading ? 16 : 0,
-                      rotateY: viewMode === 'preview' ? 180 : 0,
-                      borderWidth: showLoading ? 1 : 0,
-                      borderColor: showLoading ? 'rgba(0,0,0,0.1)' : 'rgba(0,0,0,0)',
-                      boxShadow: showLoading ? '0 25px 50px -12px rgba(0, 0, 0, 0.25)' : 'none',
-                    }}
-                    transition={{
-                      rotateY: { duration: 0.6, ease: [0.16, 1, 0.3, 1] },
-                      scale: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
-                      borderRadius: { duration: 0.4 },
-                      borderWidth: { duration: 0.4 },
-                      borderColor: { duration: 0.4 },
-                      boxShadow: { duration: 0.4 },
-                    }}
-                    style={{ transformStyle: 'preserve-3d' }}
-                  >
-                    <ConfigurationPanel
-                      mainFile={mainFile}
-                      setMainFile={handleMainFileChange}
-                      bibFile={bibFile}
-                      setBibFile={setBibFile}
-                      bibInputRef={bibInputRef}
-                      resources={resources}
-                      selectedResourcePath={selectedResourcePath}
-                      handleSelectResource={handleSelectResource}
-                      assets={assets}
-                      handleAssetSelect={handleAssetSelect}
-                      onFolderSelectNative={
-                        desktopRuntime ? handlePickAssetFolderNative : undefined
-                      }
-                      handleAssetRemove={handleAssetRemove}
-                      setAssets={setAssets}
-                      triggerReplace={triggerReplace}
-                      handleIgnoreResource={handleIgnoreResource}
-                      showLoading={showLoading}
-                    />
+                  <div className="relative flex h-full flex-col" style={{ perspective: '1200px' }}>
+                    <motion.div
+                      className="relative h-full w-full"
+                      animate={{
+                        scale: showLoading ? 0.85 : 1,
+                        borderRadius: showLoading ? 16 : 0,
+                        rotateY: viewMode === 'preview' ? 180 : 0,
+                        borderWidth: showLoading ? 1 : 0,
+                        borderColor: showLoading ? 'rgba(0,0,0,0.1)' : 'rgba(0,0,0,0)',
+                        boxShadow: showLoading ? '0 25px 50px -12px rgba(0, 0, 0, 0.25)' : 'none',
+                      }}
+                      transition={{
+                        rotateY: { duration: 0.6, ease: [0.16, 1, 0.3, 1] },
+                        scale: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
+                        borderRadius: { duration: 0.4 },
+                        borderWidth: { duration: 0.4 },
+                        borderColor: { duration: 0.4 },
+                        boxShadow: { duration: 0.4 },
+                      }}
+                      style={{ transformStyle: 'preserve-3d' }}
+                    >
+                      <ConfigurationPanel
+                        bibFile={bibFile}
+                        setBibFile={setBibFile}
+                        bibInputRef={bibInputRef}
+                        resources={resources}
+                        selectedResourcePath={selectedResourcePath}
+                        handleSelectResource={handleSelectResource}
+                        assets={assets}
+                        handleAssetSelect={handleAssetSelect}
+                        onFolderSelectNative={
+                          desktopRuntime ? handlePickAssetFolderNative : undefined
+                        }
+                        handleAssetRemove={handleAssetRemove}
+                        setAssets={setAssets}
+                        triggerReplace={triggerReplace}
+                        handleIgnoreResource={handleIgnoreResource}
+                        showLoading={showLoading}
+                      />
 
-                    <ArtifactsPanel
-                      projectFiles={projectFiles}
-                      selectedResultFile={selectedResultFile}
-                      workspaceDir={workspaceDir}
-                      setSelectedResultFile={setSelectedResultFile}
-                      showLoading={showLoading}
-                    />
-                  </motion.div>
+                      <ArtifactsPanel
+                        projectFiles={projectFiles}
+                        selectedResultFile={selectedResultFile}
+                        workspaceDir={workspaceDir}
+                        setSelectedResultFile={setSelectedResultFile}
+                        showLoading={showLoading}
+                      />
+                    </motion.div>
 
-                  <AnimatePresence>
-                    {showLoading && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.9 }}
-                        transition={{ duration: 0.3 }}
-                        className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none"
-                      >
-                        <div className="bg-white/10 dark:bg-black/40 backdrop-blur-md rounded-2xl p-6 shadow-2xl border border-white/20 dark:border-white/10 flex flex-col items-center gap-4 min-w-[170px]">
-                          <div className="relative">
-                            <div className="absolute inset-0 bg-indigo-500 blur-xl opacity-20 animate-pulse" />
-                            <RefreshCw className="w-8 h-8 text-indigo-500 dark:text-indigo-400 animate-spin relative z-10" />
+                    <AnimatePresence>
+                      {showLoading && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.9 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.9 }}
+                          transition={{ duration: 0.3 }}
+                          className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center"
+                        >
+                          <div className="flex min-w-[170px] flex-col items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-6 shadow-2xl backdrop-blur-md dark:border-white/10 dark:bg-black/40">
+                            <div className="relative">
+                              <div className="absolute inset-0 animate-pulse bg-indigo-500 opacity-20 blur-xl" />
+                              <RefreshCw className="relative z-10 w-8 h-8 animate-spin text-indigo-500 dark:text-indigo-400" />
+                            </div>
+                            <div className="text-center">
+                              <span className="block text-sm font-semibold text-zinc-900 dark:text-white">
+                                {isConverting ? t('studio.converting') : t('studio.packing')}
+                              </span>
+                              <span className="mt-1 block text-[10px] text-zinc-500 dark:text-zinc-400">
+                                {statusMessage || t('studio.runningMdship')}
+                              </span>
+                            </div>
                           </div>
-                          <div className="text-center">
-                            <span className="text-sm font-semibold text-zinc-900 dark:text-white block">
-                              {isConverting ? t('studio.converting') : t('studio.packing')}
-                            </span>
-                            <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block mt-1">
-                              {statusMessage || t('studio.runningMdship')}
-                            </span>
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <div
-                  className="w-px relative bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-400 dark:hover:bg-zinc-600 transition-colors cursor-col-resize z-10 flex items-center justify-center group"
-                  onMouseDown={startResizing}
-                >
-                  <div className="absolute inset-y-0 -left-2 -right-2 bg-transparent z-20" />
-                  <div className="absolute w-4 h-8 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-sm pointer-events-none">
-                    <GripVertical className="w-3 h-3 text-zinc-400" />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
-                </div>
+                </ResizablePanel>
 
-                <div className="flex-1 bg-white dark:bg-zinc-950 flex flex-col min-w-0">
-                  <div className="h-10 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between px-4 bg-zinc-50/30 dark:bg-zinc-900/30">
-                    <div className="flex items-center gap-2">
+                <ResizableHandle withHandle />
+
+                <ResizablePanel
+                  defaultSize="68%"
+                  minSize="32%"
+                  className="min-h-0 min-w-0 bg-white dark:bg-zinc-950"
+                >
+                  <div className="flex h-full min-w-0 flex-col bg-white dark:bg-zinc-950">
+                    <div className="flex h-10 items-center justify-between border-b border-zinc-100 bg-zinc-50/30 px-4 dark:border-zinc-800 dark:bg-zinc-900/30">
+                      <div className="flex items-center gap-2">
+                        {viewMode === 'edit' ? (
+                          <>
+                            <Search className="w-3.5 h-3.5 text-zinc-400" />
+                            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                              {t('studio.sourcePreview')}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <FileCode className="w-3.5 h-3.5 text-zinc-400" />
+                            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                              {selectedResultFile
+                                ? selectedResultFile.name
+                                : t('studio.outputPreview')}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      {viewMode === 'edit' && selectedResourcePath ? (
+                        <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] text-indigo-500 dark:bg-indigo-900/20">
+                          <ImageIcon className="w-3 h-3" />
+                          {t('studio.highlightingSelection')}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="relative flex-1 overflow-hidden">
                       {viewMode === 'edit' ? (
-                        <>
-                          <Search className="w-3.5 h-3.5 text-zinc-400" />
-                          <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                            {t('studio.sourcePreview')}
-                          </span>
-                        </>
+                        <FilePreview
+                          file={sourcePreviewFile}
+                          highlightedLineNumbers={highlightedSourceLineNumbers}
+                          activeLineNumber={activePreviewLineNumber}
+                          scrollToLineNumber={activePreviewLineNumber}
+                        />
                       ) : (
-                        <>
-                          <FileCode className="w-3.5 h-3.5 text-zinc-400" />
-                          <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                            {selectedResultFile
-                              ? selectedResultFile.name
-                              : t('studio.outputPreview')}
-                          </span>
-                        </>
+                        <FilePreview file={selectedResultFile} workspaceDir={workspaceDir} />
                       )}
                     </div>
-                    {viewMode === 'edit' && selectedResourcePath && (
-                      <span className="text-[10px] text-indigo-500 flex items-center gap-1 bg-indigo-50 dark:bg-indigo-900/20 px-2 py-0.5 rounded-full">
-                        <ImageIcon className="w-3 h-3" />
-                        {t('studio.highlightingSelection')}
-                      </span>
-                    )}
                   </div>
-
-                  <div className="flex-1 overflow-hidden relative">
-                    {viewMode === 'edit' ? (
-                      <FilePreview
-                        file={sourcePreviewFile}
-                        highlightedLineNumbers={highlightedSourceLineNumbers}
-                        activeLineNumber={activePreviewLineNumber}
-                        scrollToLineNumber={activePreviewLineNumber}
-                      />
-                    ) : (
-                      <FilePreview file={selectedResultFile} workspaceDir={workspaceDir} />
-                    )}
-                  </div>
-                </div>
-              </div>
+                </ResizablePanel>
+              </ResizablePanelGroup>
             </motion.div>
           )}
         </AnimatePresence>

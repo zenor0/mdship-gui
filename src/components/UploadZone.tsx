@@ -3,6 +3,7 @@ import { FileType, Image, File as FileIcon, X, Plus, Folder, FolderOpen } from '
 import { AssetSelectionInput, FileAsset } from '../shared/types';
 import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
+import { cn } from '../lib/utils';
 
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;
@@ -17,6 +18,9 @@ interface UploadZoneProps {
   hideMain?: boolean;
   title?: string;
   onClear?: () => void;
+  hideAssetsHeader?: boolean;
+  assetListMaxHeightClassName?: string;
+  embedded?: boolean;
 }
 
 export const UploadZone: React.FC<UploadZoneProps> = ({
@@ -32,6 +36,9 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   hideMain = false,
   title,
   onClear,
+  hideAssetsHeader = false,
+  assetListMaxHeightClassName = 'max-h-48',
+  embedded = false,
 }) => {
   const { t } = useTranslation();
   const mainInputRef = useRef<HTMLInputElement>(null);
@@ -176,8 +183,51 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
     return sizeLabel;
   };
 
+  const assetActions = (
+    <div className="flex items-center gap-2">
+      {onClear && assets.length > 0 && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onClear}
+          className="h-6 px-1 text-[10px] text-zinc-400 transition-colors hover:text-zinc-600 dark:hover:text-zinc-300"
+          disabled={disabled}
+        >
+          {t('uploadZone.clear')}
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={openFilePicker}
+        className="flex h-6 items-center gap-1 px-1 text-[10px] text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+        disabled={disabled}
+      >
+        <Plus className="w-3 h-3" /> {t('uploadZone.addFiles')}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={openFolderPicker}
+        className="flex h-6 items-center gap-1 px-1 text-[10px] text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+        disabled={disabled}
+      >
+        <FolderOpen className="w-3 h-3" /> {t('uploadZone.addFolder')}
+      </Button>
+    </div>
+  );
+
   return (
-    <div className={`space-y-6 ${disabled ? 'opacity-60 pointer-events-none' : ''}`}>
+    <div
+      className={cn(
+        'flex flex-col gap-6',
+        embedded && 'gap-4',
+        disabled && 'pointer-events-none opacity-60',
+      )}
+    >
       {/* Main Markdown File Area */}
       {!hideMain && (
         <div
@@ -238,51 +288,22 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
 
       {/* Asset Files Area */}
       {!hideAssets && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                {resolvedTitle}
-              </h3>
-              <span className="text-[10px] bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-500 dark:text-zinc-400">
-                {assets.length}
-              </span>
+        <div className="flex flex-col gap-3">
+          {hideAssetsHeader ? (
+            <div className="flex items-center justify-end">{assetActions}</div>
+          ) : (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  {resolvedTitle}
+                </h3>
+                <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                  {assets.length}
+                </span>
+              </div>
+              {assetActions}
             </div>
-            <div className="flex items-center gap-2">
-              {onClear && assets.length > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={onClear}
-                  className="h-6 px-1 text-[10px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
-                  disabled={disabled}
-                >
-                  {t('uploadZone.clear')}
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={openFilePicker}
-                className="h-6 px-1 text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
-                disabled={disabled}
-              >
-                <Plus className="w-3 h-3" /> {t('uploadZone.addFiles')}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={openFolderPicker}
-                className="h-6 px-1 text-[10px] flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
-                disabled={disabled}
-              >
-                <FolderOpen className="w-3 h-3" /> {t('uploadZone.addFolder')}
-              </Button>
-            </div>
-          </div>
+          )}
 
           <input
             type="file"
@@ -307,11 +328,13 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
               onDragOver={handleAssetDragOver}
               onDragLeave={handleAssetDragLeave}
               onDrop={handleAssetDrop}
-              className={`flex flex-col items-center justify-center p-6 border rounded-lg bg-white dark:bg-zinc-900 cursor-pointer transition-colors ${
+              className={cn(
+                'cursor-pointer rounded-lg border p-6 transition-colors',
+                embedded ? 'border-dashed bg-transparent' : 'bg-white dark:bg-zinc-900',
                 isAssetDragging
-                  ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-50 dark:bg-zinc-800/60'
-                  : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/30'
-              }`}
+                  ? 'border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-800/60'
+                  : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/30',
+              )}
             >
               <Folder className="h-5 w-5 text-zinc-400 dark:text-zinc-600 mb-2" />
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -323,18 +346,38 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
               onDragOver={handleAssetDragOver}
               onDragLeave={handleAssetDragLeave}
               onDrop={handleAssetDrop}
-              className={`grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-48 overflow-y-auto pr-2 custom-scrollbar rounded-lg border ${
-                isAssetDragging
-                  ? 'border-zinc-300 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/30 p-2'
-                  : 'border-transparent'
-              }`}
+              className={cn(
+                'overflow-y-auto pr-2 [scrollbar-gutter:stable]',
+                assetListMaxHeightClassName,
+                embedded
+                  ? 'flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800'
+                  : 'grid grid-cols-1 gap-3 rounded-lg border sm:grid-cols-2',
+                isAssetDragging &&
+                  (embedded
+                    ? 'rounded-lg border border-zinc-300 bg-zinc-50/70 p-2 dark:border-zinc-700 dark:bg-zinc-800/30'
+                    : 'border-zinc-300 bg-zinc-50/70 p-2 dark:border-zinc-700 dark:bg-zinc-800/30'),
+                !isAssetDragging && !embedded && 'border-transparent',
+              )}
             >
               {assets.map((asset) => (
                 <div
                   key={asset.id}
-                  className="flex items-center p-2 rounded-md border border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm group"
+                  className={cn(
+                    'group flex items-center',
+                    embedded
+                      ? 'gap-3 py-2.5'
+                      : 'rounded-md border border-zinc-100 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900',
+                  )}
                 >
-                  <div className="h-8 w-8 bg-zinc-100 dark:bg-zinc-800 rounded flex items-center justify-center mr-3 flex-shrink-0">
+                  <div
+                    className={cn(
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded',
+                      embedded
+                        ? 'bg-zinc-100/70 dark:bg-zinc-800/60'
+                        : 'bg-zinc-100 dark:bg-zinc-800',
+                      !embedded && 'mr-3',
+                    )}
+                  >
                     {asset.kind === 'folder' ? (
                       <Folder className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
                     ) : (
@@ -360,7 +403,10 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                       e.stopPropagation();
                       onAssetRemove(asset.id);
                     }}
-                    className="h-6 w-6 p-0 !px-0 !py-0 opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-red-500 transition-all"
+                    className={cn(
+                      'h-6 w-6 p-0 !px-0 !py-0 text-zinc-400 transition-all hover:text-red-500',
+                      embedded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                    )}
                     disabled={disabled}
                   >
                     <X className="w-3.5 h-3.5" />
