@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FileAsset, ResourceItem, DesktopSettings } from '../shared/types';
+import { FileAsset, ResourceItem, DesktopSettings, ProjectFile } from '../shared/types';
 import { UploadZone } from './UploadZone';
 import { isDesktopRuntime } from '../infrastructure/runtime';
 import { FileCode, GripVertical, Image as ImageIcon, RefreshCw, Search } from 'lucide-react';
 import { DebugPanel } from './studio/DebugPanel';
 import { ConfigurationPanel } from './studio/ConfigurationPanel';
 import { ArtifactsPanel } from './studio/ArtifactsPanel';
-import { ArtifactPreview } from './studio/ArtifactPreview';
+import { FilePreview } from './FilePreview';
 import { Toolbar } from './studio/Toolbar';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -103,9 +103,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
   const [isEditingName, setIsEditingName] = useState(false);
   const [isDebugOpen, setIsDebugOpen] = useState(false);
   const [isConvertMenuOpen, setIsConvertMenuOpen] = useState(false);
+  const [activePreviewLineNumber, setActivePreviewLineNumber] = useState<number | null>(null);
 
   const bibInputRef = useRef<HTMLInputElement>(null);
-  const mdPreviewRef = useRef<HTMLDivElement>(null);
   const [replacingPath, setReplacingPath] = useState<string | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const quietStatusMessages = useMemo(
@@ -188,6 +188,13 @@ export const StudioView: React.FC<StudioViewProps> = ({
     lastStatusToastRef.current = '';
     lastErrorToastRef.current = '';
   }, [mainFile]);
+
+  useEffect(() => {
+    if (selectedResourcePath) {
+      return;
+    }
+    setActivePreviewLineNumber(null);
+  }, [selectedResourcePath]);
 
   useEffect(() => {
     if (!mainFile || !lastError || lastError === lastErrorToastRef.current) {
@@ -281,15 +288,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
     (resource: ResourceItem) => {
       setSelectedResourcePath(resource.path);
       const [primaryLineIndex] = getResourceLineIndexes(resource);
-      if (typeof primaryLineIndex !== 'number') return;
-
-      if (mdPreviewRef.current) {
-        const lineElements = mdPreviewRef.current.querySelectorAll('.md-line');
-        const targetLine = lineElements[primaryLineIndex] as HTMLElement;
-        if (targetLine) {
-          targetLine.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }
+      setActivePreviewLineNumber(
+        typeof primaryLineIndex === 'number' ? primaryLineIndex + 1 : null,
+      );
     },
     [getResourceLineIndexes, setSelectedResourcePath],
   );
@@ -301,6 +302,49 @@ export const StudioView: React.FC<StudioViewProps> = ({
     },
     [setBibFile],
   );
+
+  const sourcePreviewFile = useMemo<ProjectFile | null>(() => {
+    if (!mainFile) {
+      return null;
+    }
+
+    const normalizedName = mainFile.name.trim() || 'document.md';
+    const extensionMatch = normalizedName.match(/\.([a-z0-9]+)$/i);
+
+    return {
+      id: '__source-preview__',
+      name: normalizedName,
+      type: 'file',
+      extension: extensionMatch?.[1]?.toLowerCase() || 'md',
+      content: mdContent,
+      path: normalizedName,
+    };
+  }, [mainFile, mdContent]);
+
+  const highlightedSourceLineNumbers = useMemo(
+    () =>
+      selectedResourcePath
+        ? resources.flatMap((resource) =>
+            resource.path === selectedResourcePath
+              ? getResourceLineIndexes(resource).map((lineIndex) => lineIndex + 1)
+              : [],
+          )
+        : [],
+    [getResourceLineIndexes, resources, selectedResourcePath],
+  );
+
+  useEffect(() => {
+    if (highlightedSourceLineNumbers.length === 0) {
+      setActivePreviewLineNumber(null);
+      return;
+    }
+
+    setActivePreviewLineNumber((current) =>
+      current && highlightedSourceLineNumbers.includes(current)
+        ? current
+        : highlightedSourceLineNumbers[0],
+    );
+  }, [highlightedSourceLineNumbers]);
 
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-black font-sans text-zinc-900 dark:text-zinc-100 overflow-hidden flex flex-col">
@@ -519,39 +563,14 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
                   <div className="flex-1 overflow-hidden relative">
                     {viewMode === 'edit' ? (
-                      <div
-                        ref={mdPreviewRef}
-                        className="w-full h-full overflow-y-auto p-8 font-mono text-sm leading-relaxed text-zinc-800 dark:text-zinc-300 selection:bg-indigo-100 dark:selection:bg-indigo-900/30"
-                      >
-                        {mdContent.split('\n').map((line, index) => {
-                          const isSelected =
-                            selectedResourcePath &&
-                            resources.some(
-                              (resource) =>
-                                resource.path === selectedResourcePath &&
-                                getResourceLineIndexes(resource).includes(index),
-                            );
-                          return (
-                            <div
-                              key={index}
-                              className={`md-line px-4 py-0.5 -mx-4 rounded flex group transition-colors duration-200 ${
-                                isSelected
-                                  ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-900 dark:text-indigo-100 ring-1 ring-indigo-200 dark:ring-indigo-500/20'
-                                  : 'hover:bg-zinc-50 dark:hover:bg-zinc-900'
-                              }`}
-                            >
-                              <span className="w-8 shrink-0 text-zinc-300 dark:text-zinc-700 select-none text-right pr-4 text-xs pt-0.5 font-mono opacity-50">
-                                {index + 1}
-                              </span>
-                              <span className="whitespace-pre-wrap break-words flex-1">
-                                {line || ' '}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <FilePreview
+                        file={sourcePreviewFile}
+                        highlightedLineNumbers={highlightedSourceLineNumbers}
+                        activeLineNumber={activePreviewLineNumber}
+                        scrollToLineNumber={activePreviewLineNumber}
+                      />
                     ) : (
-                      <ArtifactPreview file={selectedResultFile} workspaceDir={workspaceDir} />
+                      <FilePreview file={selectedResultFile} workspaceDir={workspaceDir} />
                     )}
                   </div>
                 </div>
