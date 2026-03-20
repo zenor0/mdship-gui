@@ -93,12 +93,18 @@ export interface ProjectFile {
   size?: number;
 }
 
+export interface ResourceItemOccurrence {
+  lineIndex: number;
+  matchText: string;
+}
+
 export interface ResourceItem {
   path: string;
   isMissing: boolean;
   ignored: boolean;
   lineIndex: number;
   matchText: string;
+  occurrences?: ResourceItemOccurrence[];
   replacementAssetId?: string;
 }
 

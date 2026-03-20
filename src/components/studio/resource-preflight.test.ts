@@ -82,6 +82,12 @@ describe('resource-preflight', () => {
         ignored: false,
         lineIndex: 2,
         matchText: '![System architecture][arch]',
+        occurrences: [
+          {
+            lineIndex: 2,
+            matchText: '![System architecture][arch]',
+          },
+        ],
         replacementAssetId: 'asset-1',
       },
     ]);
@@ -161,5 +167,153 @@ describe('resource-preflight', () => {
     const hint = findBestMarkdownResourceHint('/tmp/preflight/icons/logo.png', hints);
 
     expect(hint).toBeUndefined();
+  });
+
+  it('tracks repeated markdown occurrences for the same resource', () => {
+    const diagnostics: Array<Record<string, unknown>> = [];
+    const markdown = [
+      '# Demo',
+      '',
+      '![Logo A](images/logo.png)',
+      'Some text',
+      '![Logo B](images/logo.png)',
+    ].join('\n');
+
+    const nextResources = mergeResourcesFromPreflight({
+      markdownContent: markdown,
+      report: {
+        resources: [
+          {
+            original: '/tmp/preflight/images/logo.png',
+            status: 'ok',
+          },
+        ],
+      },
+      onDiagnostic: (diagnostic) => {
+        diagnostics.push(diagnostic as Record<string, unknown>);
+      },
+    });
+
+    expect(nextResources).toEqual([
+      {
+        path: 'images/logo.png',
+        isMissing: false,
+        ignored: false,
+        lineIndex: 2,
+        matchText: '![Logo A](images/logo.png)',
+        occurrences: [
+          {
+            lineIndex: 2,
+            matchText: '![Logo A](images/logo.png)',
+          },
+          {
+            lineIndex: 4,
+            matchText: '![Logo B](images/logo.png)',
+          },
+        ],
+        replacementAssetId: undefined,
+      },
+    ]);
+    expect(diagnostics).toContainEqual({
+      type: 'multiple-occurrences',
+      originalPath: '/tmp/preflight/images/logo.png',
+      normalizedPath: '/tmp/preflight/images/logo.png',
+      comparablePath: 'tmp/preflight/images/logo.png',
+      resolvedPath: 'images/logo.png',
+      occurrenceCount: 2,
+      lineIndexes: [2, 4],
+    });
+  });
+
+  it('reports why a resource could not be mapped back to markdown', () => {
+    const diagnostics: Array<Record<string, unknown>> = [];
+    const markdown = ['# Demo', '', '![Logo A](images/logo.png)', '![Logo B](other/logo.png)'].join(
+      '\n',
+    );
+
+    const nextResources = mergeResourcesFromPreflight({
+      markdownContent: markdown,
+      report: {
+        resources: [
+          {
+            original: '/tmp/preflight/assets/logo.png',
+            status: 'missing',
+          },
+        ],
+      },
+      onDiagnostic: (diagnostic) => {
+        diagnostics.push(diagnostic as Record<string, unknown>);
+      },
+    });
+
+    expect(nextResources).toEqual([
+      {
+        path: '/tmp/preflight/assets/logo.png',
+        isMissing: true,
+        ignored: false,
+        lineIndex: -1,
+        matchText: '/tmp/preflight/assets/logo.png',
+        occurrences: undefined,
+        replacementAssetId: undefined,
+      },
+    ]);
+    expect(diagnostics).toContainEqual({
+      type: 'unmatched',
+      originalPath: '/tmp/preflight/assets/logo.png',
+      normalizedPath: '/tmp/preflight/assets/logo.png',
+      comparablePath: 'tmp/preflight/assets/logo.png',
+      resolvedPath: '/tmp/preflight/assets/logo.png',
+      reason: 'ambiguous_markdown_match',
+      candidatePaths: ['images/logo.png', 'other/logo.png'],
+    });
+  });
+
+  it('matches obsidian embeds from absolute preflight paths', () => {
+    const markdown = [
+      '# 总结',
+      '',
+      '## 联网搜索模式',
+      '',
+      '![[assets/case/file-20250715203936463.png]]',
+    ].join('\n');
+
+    const hints = buildMarkdownResourceHints(markdown);
+    const hint = findBestMarkdownResourceHint(
+      'D:\\Documents\\Obsidian\\zenor0-lib\\assets\\case\\file-20250715203936463.png',
+      hints,
+    );
+
+    expect(hint).toMatchObject({
+      path: 'assets/case/file-20250715203936463.png',
+      lineIndex: 4,
+      matchText: '![[assets/case/file-20250715203936463.png]]',
+    });
+  });
+
+  it('supports obsidian embeds with alias or size metadata', () => {
+    const markdown = [
+      '# Demo',
+      '',
+      '![[assets/images/logo.png|640]]',
+      '![[assets/docs/appendix.pdf|附录]]',
+    ].join('\n');
+
+    const hints = buildMarkdownResourceHints(markdown);
+
+    expect(
+      findBestMarkdownResourceHint('/tmp/preflight/assets/images/logo.png', hints),
+    ).toMatchObject({
+      path: 'assets/images/logo.png',
+      lineIndex: 2,
+      matchText: '![[assets/images/logo.png|640]]',
+    });
+
+    expect(
+      findBestMarkdownResourceHint('/tmp/preflight/assets/docs/appendix.pdf', hints),
+    ).toMatchObject({
+      path: 'assets/docs/appendix.pdf',
+      lineIndex: 3,
+      matchText: '![[assets/docs/appendix.pdf|附录]]',
+    });
   });
 });

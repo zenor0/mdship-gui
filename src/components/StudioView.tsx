@@ -34,6 +34,15 @@ export const StudioView: React.FC<StudioViewProps> = ({
 }) => {
   const { t } = useTranslation();
   const { showConfirm } = useDialog();
+  const getResourceLineIndexes = useCallback(
+    (resource: ResourceItem): number[] =>
+      resource.occurrences && resource.occurrences.length > 0
+        ? resource.occurrences.map((occurrence) => occurrence.lineIndex)
+        : resource.lineIndex >= 0
+          ? [resource.lineIndex]
+          : [],
+    [],
+  );
   const desktopRuntime = isDesktopRuntime();
   const {
     mainFile,
@@ -271,17 +280,18 @@ export const StudioView: React.FC<StudioViewProps> = ({
   const handleSelectResource = useCallback(
     (resource: ResourceItem) => {
       setSelectedResourcePath(resource.path);
-      if (resource.lineIndex < 0) return;
+      const [primaryLineIndex] = getResourceLineIndexes(resource);
+      if (typeof primaryLineIndex !== 'number') return;
 
       if (mdPreviewRef.current) {
         const lineElements = mdPreviewRef.current.querySelectorAll('.md-line');
-        const targetLine = lineElements[resource.lineIndex] as HTMLElement;
+        const targetLine = lineElements[primaryLineIndex] as HTMLElement;
         if (targetLine) {
           targetLine.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       }
     },
-    [setSelectedResourcePath],
+    [getResourceLineIndexes, setSelectedResourcePath],
   );
 
   const handleBibSelect = useCallback(
@@ -519,7 +529,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
                             resources.some(
                               (resource) =>
                                 resource.path === selectedResourcePath &&
-                                resource.lineIndex === index,
+                                getResourceLineIndexes(resource).includes(index),
                             );
                           return (
                             <div

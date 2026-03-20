@@ -1,4 +1,4 @@
-import { ResourceItem } from '../../shared/types';
+import { ResourceItem, ResourceItemOccurrence } from '../../shared/types';
 
 export interface MdshipPreflightResource {
   original?: string;
@@ -16,7 +16,12 @@ export interface MdshipPreflightReport {
   missingResources?: MdshipPreflightResource[];
 }
 
-type MarkdownHintSource = 'markdown' | 'reference-usage' | 'reference-definition' | 'html';
+type MarkdownHintSource =
+  | 'markdown'
+  | 'reference-usage'
+  | 'reference-definition'
+  | 'html'
+  | 'obsidian';
 
 export interface MarkdownResourceHint {
   path: string;
@@ -37,12 +42,41 @@ interface MarkdownReferenceDefinition {
 interface MarkdownResourceHints {
   all: MarkdownResourceHint[];
   byComparable: Map<string, MarkdownResourceHint>;
+  byComparableGroup: Map<string, MarkdownResourceHint[]>;
   byBaseName: Map<string, MarkdownResourceHint[]>;
+}
+
+export type PreflightResourceDiagnosticReason =
+  | 'preflight_path_not_normalizable'
+  | 'no_markdown_resource_references'
+  | 'no_markdown_match_for_path'
+  | 'ambiguous_markdown_match';
+
+export interface PreflightResourceDiagnostic {
+  type: 'unmatched' | 'multiple-occurrences';
+  originalPath?: string;
+  normalizedPath: string;
+  comparablePath: string;
+  resolvedPath?: string;
+  reason?: PreflightResourceDiagnosticReason;
+  candidatePaths?: string[];
+  occurrenceCount?: number;
+  lineIndexes?: number[];
+}
+
+interface MarkdownResourceMatchResult {
+  hint?: MarkdownResourceHint;
+  occurrences: ResourceItemOccurrence[];
+  normalizedPath: string;
+  comparablePath: string;
+  reason?: PreflightResourceDiagnosticReason;
+  candidatePaths?: string[];
 }
 
 const MARKDOWN_LINK_OPENER_REGEX = /!?\[[^\]]*]\(/g;
 const MARKDOWN_REFERENCE_USAGE_REGEX = /!?\[([^\]]*)]\[([^\]]*)]/g;
 const MARKDOWN_SHORTCUT_REFERENCE_USAGE_REGEX = /!?\[([^\]]+)](?![[(:])/g;
+const OBSIDIAN_LINK_REGEX = /!?\[\[([^\]]+)]]/g;
 
 const normalizePath = (value: string): string => value.replace(/\\/g, '/').trim();
 
@@ -159,6 +193,7 @@ const normalizeReferenceLabel = (value: string): string =>
 const getHintPriority = (source: MarkdownHintSource): number => {
   if (source === 'reference-usage') return 4;
   if (source === 'markdown') return 4;
+  if (source === 'obsidian') return 4;
   if (source === 'html') return 3;
   return 1;
 };
@@ -252,11 +287,43 @@ const collectMarkdownReferenceUsages = (
     if (match.index > 0 && line[match.index - 1] === ']') {
       continue;
     }
+    if ((match[1] || '').startsWith('[')) {
+      continue;
+    }
 
     const label = normalizeReferenceLabel(match[1] || '');
     if (!label) continue;
     matches.push({
       label,
+      matchText: match[0],
+    });
+  }
+
+  return matches;
+};
+
+const extractObsidianDestination = (value: string): string => {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+
+  const [pathWithOptionalAnchor] = trimmed.split('|', 1);
+  return (pathWithOptionalAnchor || '').trim();
+};
+
+const collectObsidianLinkTargets = (
+  line: string,
+): Array<{ rawPath: string; matchText: string }> => {
+  const matches: Array<{ rawPath: string; matchText: string }> = [];
+  let match: RegExpExecArray | null = null;
+
+  OBSIDIAN_LINK_REGEX.lastIndex = 0;
+  while ((match = OBSIDIAN_LINK_REGEX.exec(line)) !== null) {
+    const rawPath = extractObsidianDestination(match[1] || '');
+    if (!rawPath) {
+      continue;
+    }
+    matches.push({
+      rawPath,
       matchText: match[0],
     });
   }
@@ -286,6 +353,7 @@ export const buildMarkdownResourceHints = (content: string): MarkdownResourceHin
     /<(?:img|source|video|audio|a|link|object|embed)[^>]*?(srcset|src|href|data|poster)=["'](.*?)["']/gi;
   const all: MarkdownResourceHint[] = [];
   const byComparable = new Map<string, MarkdownResourceHint>();
+  const byComparableGroup = new Map<string, MarkdownResourceHint[]>();
   const byBaseName = new Map<string, MarkdownResourceHint[]>();
   const referenceDefinitions = new Map<string, MarkdownReferenceDefinition>();
   const referenceUsages: Array<{ label: string; lineIndex: number; matchText: string }> = [];
@@ -312,6 +380,10 @@ export const buildMarkdownResourceHints = (content: string): MarkdownResourceHin
 
     all.push(hint);
 
+    const comparableGroup = byComparableGroup.get(comparableKey) || [];
+    comparableGroup.push(hint);
+    byComparableGroup.set(comparableKey, comparableGroup);
+
     const existingComparable = byComparable.get(comparableKey);
     if (comparableKey && isPreferredHint(hint, existingComparable)) {
       byComparable.set(comparableKey, hint);
@@ -330,6 +402,10 @@ export const buildMarkdownResourceHints = (content: string): MarkdownResourceHin
   content.split('\n').forEach((line, index) => {
     for (const match of collectMarkdownLinkTargets(line)) {
       registerHint(match.rawPath, index, match.matchText, 'markdown');
+    }
+
+    for (const match of collectObsidianLinkTargets(line)) {
+      registerHint(match.rawPath, index, match.matchText, 'obsidian');
     }
 
     for (const usage of collectMarkdownReferenceUsages(line)) {
@@ -382,7 +458,7 @@ export const buildMarkdownResourceHints = (content: string): MarkdownResourceHin
     );
   }
 
-  return { all, byComparable, byBaseName };
+  return { all, byComparable, byComparableGroup, byBaseName };
 };
 
 const countCommonTrailingSegments = (left: string[], right: string[]): number => {
@@ -402,23 +478,80 @@ const countCommonTrailingSegments = (left: string[], right: string[]): number =>
   return score;
 };
 
-export const findBestMarkdownResourceHint = (
+const toResourceOccurrences = (hints: MarkdownResourceHint[]): ResourceItemOccurrence[] => {
+  const preferredHints = hints.some((hint) => hint.source !== 'reference-definition')
+    ? hints.filter((hint) => hint.source !== 'reference-definition')
+    : hints;
+
+  const uniqueOccurrences = new Map<string, ResourceItemOccurrence>();
+  for (const hint of preferredHints.sort((left, right) => left.lineIndex - right.lineIndex)) {
+    const key = `${hint.lineIndex}:${hint.matchText}`;
+    if (uniqueOccurrences.has(key)) {
+      continue;
+    }
+    uniqueOccurrences.set(key, {
+      lineIndex: hint.lineIndex,
+      matchText: hint.matchText,
+    });
+  }
+
+  return Array.from(uniqueOccurrences.values());
+};
+
+const getOccurrencesForComparablePath = (
+  comparableKey: string,
+  hints: MarkdownResourceHints,
+): ResourceItemOccurrence[] =>
+  toResourceOccurrences(hints.byComparableGroup.get(comparableKey) || []);
+
+const listCandidatePaths = (candidates: MarkdownResourceHint[]): string[] =>
+  Array.from(new Set(candidates.map((candidate) => candidate.comparablePath).filter(Boolean))).sort(
+    (left, right) => left.localeCompare(right),
+  );
+
+export const matchMarkdownResource = (
   resourcePath: string,
   hints: MarkdownResourceHints,
-): MarkdownResourceHint | undefined => {
+): MarkdownResourceMatchResult => {
   const normalizedPath = normalizeResourceReference(resourcePath);
-  if (!normalizedPath) return undefined;
+  if (!normalizedPath) {
+    return {
+      normalizedPath: '',
+      comparablePath: '',
+      occurrences: [],
+      reason: 'preflight_path_not_normalizable',
+    };
+  }
 
   const comparablePath = toComparablePath(normalizedPath);
+  if (hints.all.length === 0) {
+    return {
+      normalizedPath,
+      comparablePath,
+      occurrences: [],
+      reason: 'no_markdown_resource_references',
+    };
+  }
+
   const comparableKey = comparablePath.toLowerCase();
   const exact = hints.byComparable.get(comparableKey);
   if (exact) {
-    return exact;
+    return {
+      hint: exact,
+      normalizedPath,
+      comparablePath,
+      occurrences: getOccurrencesForComparablePath(comparableKey, hints),
+    };
   }
 
   const fileName = baseName(normalizedPath).toLowerCase();
   if (!fileName) {
-    return undefined;
+    return {
+      normalizedPath,
+      comparablePath,
+      occurrences: [],
+      reason: 'no_markdown_match_for_path',
+    };
   }
 
   const candidatesByComparable = new Map<string, MarkdownResourceHint>();
@@ -432,7 +565,12 @@ export const findBestMarkdownResourceHint = (
 
   const candidates = Array.from(candidatesByComparable.values());
   if (candidates.length === 0) {
-    return undefined;
+    return {
+      normalizedPath,
+      comparablePath,
+      occurrences: [],
+      reason: 'no_markdown_match_for_path',
+    };
   }
 
   const resourceSegments = toPathSegments(comparablePath);
@@ -447,7 +585,13 @@ export const findBestMarkdownResourceHint = (
 
   const bestScore = Math.max(...scoredCandidates.map((entry) => entry.score));
   if (bestScore <= 0) {
-    return undefined;
+    return {
+      normalizedPath,
+      comparablePath,
+      occurrences: [],
+      reason: 'no_markdown_match_for_path',
+      candidatePaths: listCandidatePaths(candidates),
+    };
   }
 
   const bestScoreMatches = scoredCandidates.filter((entry) => entry.score === bestScore);
@@ -459,10 +603,30 @@ export const findBestMarkdownResourceHint = (
   );
 
   if (bestMatches.length !== 1) {
-    return undefined;
+    return {
+      normalizedPath,
+      comparablePath,
+      occurrences: [],
+      reason: 'ambiguous_markdown_match',
+      candidatePaths: listCandidatePaths(bestMatches.map((entry) => entry.candidate)),
+    };
   }
 
-  return bestMatches[0].candidate;
+  const hint = bestMatches[0].candidate;
+  return {
+    hint,
+    normalizedPath,
+    comparablePath,
+    occurrences: getOccurrencesForComparablePath(hint.comparablePath.toLowerCase(), hints),
+  };
+};
+
+export const findBestMarkdownResourceHint = (
+  resourcePath: string,
+  hints: MarkdownResourceHints,
+): MarkdownResourceHint | undefined => {
+  const match = matchMarkdownResource(resourcePath, hints);
+  return match.hint;
 };
 
 export const getPreflightResources = (
@@ -486,7 +650,7 @@ const buildPreviousResourceIndex = (
       aliases.add(directKey);
     }
 
-    const hint = findBestMarkdownResourceHint(resource.path, hints);
+    const hint = matchMarkdownResource(resource.path, hints).hint;
     const hintKey = hint?.comparablePath.toLowerCase();
     if (hintKey) {
       aliases.add(hintKey);
@@ -506,10 +670,12 @@ export const mergeResourcesFromPreflight = ({
   markdownContent,
   report,
   previousResources = [],
+  onDiagnostic,
 }: {
   markdownContent: string;
   report: MdshipPreflightReport | null | undefined;
   previousResources?: ResourceItem[];
+  onDiagnostic?: (diagnostic: PreflightResourceDiagnostic) => void;
 }): ResourceItem[] => {
   if (!report) {
     return previousResources;
@@ -521,24 +687,36 @@ export const mergeResourcesFromPreflight = ({
     {
       path: string;
       isMissing: boolean;
-      hint?: MarkdownResourceHint;
+      match: MarkdownResourceMatchResult;
+      originalPath?: string;
     }
   >();
 
   const registerPreflightResource = (value?: string, isMissing = false) => {
-    const path = normalizeResourceReference(value || '');
-    if (!path) return;
-
-    const hint = findBestMarkdownResourceHint(path, hints);
-    const key = (hint?.comparablePath || toComparablePath(path)).toLowerCase();
-    if (!key) return;
+    const originalPath = value || '';
+    const match = matchMarkdownResource(originalPath, hints);
+    const resolvedPath = match.hint?.path || match.normalizedPath;
+    const key = (match.hint?.comparablePath || match.comparablePath).toLowerCase();
+    if (!key) {
+      onDiagnostic?.({
+        type: 'unmatched',
+        originalPath,
+        normalizedPath: match.normalizedPath,
+        comparablePath: match.comparablePath,
+        resolvedPath,
+        reason: match.reason,
+        candidatePaths: match.candidatePaths,
+      });
+      return;
+    }
 
     const existing = preflightResources.get(key);
     if (!existing) {
       preflightResources.set(key, {
-        path: hint?.path || path,
+        path: resolvedPath || originalPath,
         isMissing,
-        hint,
+        match,
+        originalPath,
       });
       return;
     }
@@ -547,9 +725,12 @@ export const mergeResourcesFromPreflight = ({
       existing.isMissing = true;
     }
 
-    if (hint && isPreferredHint(hint, existing.hint)) {
-      existing.hint = hint;
-      existing.path = hint.path;
+    const existingHint = existing.match.hint;
+    const nextHint = match.hint;
+    if (nextHint && isPreferredHint(nextHint, existingHint)) {
+      existing.match = match;
+      existing.path = nextHint.path;
+      existing.originalPath = originalPath;
     }
   };
 
@@ -568,21 +749,50 @@ export const mergeResourcesFromPreflight = ({
   const nextResources: ResourceItem[] = [];
 
   for (const [key, entry] of preflightResources.entries()) {
-    const hint = entry.hint || findBestMarkdownResourceHint(entry.path, hints);
+    const hint = entry.match.hint;
     const existing =
       previousByKey.get(key) ||
       (hint ? previousByKey.get(hint.comparablePath.toLowerCase()) : undefined);
+    const occurrences = entry.match.occurrences;
+    const primaryOccurrence = occurrences[0];
     const ignored = existing?.ignored ?? false;
     const replacementAssetId = existing?.replacementAssetId;
+    const resolvedPath = hint?.path || existing?.path || entry.path;
 
     nextResources.push({
-      path: hint?.path || existing?.path || entry.path,
+      path: resolvedPath,
       isMissing: ignored || Boolean(replacementAssetId) ? false : entry.isMissing,
       ignored,
-      lineIndex: hint?.lineIndex ?? existing?.lineIndex ?? -1,
-      matchText: hint?.matchText ?? existing?.matchText ?? entry.path,
+      lineIndex: primaryOccurrence?.lineIndex ?? -1,
+      matchText: primaryOccurrence?.matchText ?? entry.path,
+      occurrences: occurrences.length > 0 ? occurrences : undefined,
       replacementAssetId,
     });
+
+    if (!primaryOccurrence) {
+      onDiagnostic?.({
+        type: 'unmatched',
+        originalPath: entry.originalPath,
+        normalizedPath: entry.match.normalizedPath,
+        comparablePath: entry.match.comparablePath,
+        resolvedPath,
+        reason: entry.match.reason || 'no_markdown_match_for_path',
+        candidatePaths: entry.match.candidatePaths,
+      });
+      continue;
+    }
+
+    if (occurrences.length > 1) {
+      onDiagnostic?.({
+        type: 'multiple-occurrences',
+        originalPath: entry.originalPath,
+        normalizedPath: entry.match.normalizedPath,
+        comparablePath: entry.match.comparablePath,
+        resolvedPath,
+        occurrenceCount: occurrences.length,
+        lineIndexes: occurrences.map((occurrence) => occurrence.lineIndex),
+      });
+    }
   }
 
   return nextResources.sort(

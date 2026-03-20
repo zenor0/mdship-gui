@@ -35,7 +35,12 @@ import {
   runRuntimeCommand,
   WorkspaceFileEntry,
 } from '../../infrastructure/runtime';
-import { MdshipPreflightReport, mergeResourcesFromPreflight } from './resource-preflight';
+import {
+  MdshipPreflightReport,
+  mergeResourcesFromPreflight,
+  PreflightResourceDiagnostic,
+  PreflightResourceDiagnosticReason,
+} from './resource-preflight';
 
 interface PreparedPackRunContext {
   workspaceDir: string;
@@ -337,6 +342,32 @@ const resolveCommandInputPath = (cwd: string, filePath: string): string => {
   return filePath;
 };
 
+const explainPreflightDiagnosticReason = (reason?: PreflightResourceDiagnosticReason): string => {
+  if (reason === 'preflight_path_not_normalizable') {
+    return 'The CLI path could not be normalized into a local markdown resource path.';
+  }
+  if (reason === 'no_markdown_resource_references') {
+    return 'The current markdown input does not contain any local resource references.';
+  }
+  if (reason === 'ambiguous_markdown_match') {
+    return 'Multiple markdown references matched the CLI path with the same specificity, so no line was selected.';
+  }
+  return 'No markdown resource reference matched the CLI path after normalization and trailing-segment comparison.';
+};
+
+const preflightDiagnosticSignature = (diagnostic: PreflightResourceDiagnostic): string =>
+  JSON.stringify({
+    type: diagnostic.type,
+    originalPath: diagnostic.originalPath || '',
+    normalizedPath: diagnostic.normalizedPath,
+    comparablePath: diagnostic.comparablePath,
+    resolvedPath: diagnostic.resolvedPath || '',
+    reason: diagnostic.reason || '',
+    candidatePaths: diagnostic.candidatePaths || [],
+    occurrenceCount: diagnostic.occurrenceCount || 0,
+    lineIndexes: diagnostic.lineIndexes || [],
+  });
+
 export const useStudioWorkflow = ({
   desktopSettings,
   t,
@@ -384,6 +415,7 @@ export const useStudioWorkflow = ({
   const installProgressByToolRef = useRef<Record<string, ManagedToolInstallProgress>>({});
   const resourcesRef = useRef<ResourceItem[]>([]);
   const mdContentRef = useRef('');
+  const lastPreflightDiagnosticsRef = useRef<string[]>([]);
   const [preflightRevision, setPreflightRevision] = useState(0);
 
   const showLoading = isPacking || isConverting;
@@ -464,6 +496,7 @@ export const useStudioWorkflow = ({
     setMainFileSourcePath(getNativeFilePath(file));
     setResources([]);
     setSelectedResourcePath(null);
+    lastPreflightDiagnosticsRef.current = [];
   }, []);
 
   useEffect(() => {
@@ -671,6 +704,7 @@ export const useStudioWorkflow = ({
       setMdContent('');
       mdContentRef.current = '';
       setResources([]);
+      lastPreflightDiagnosticsRef.current = [];
       setProjectName(t('studio.untitledProject'));
       setOutputFileName(t('studio.defaultOutputFileName'));
       return;
@@ -807,12 +841,16 @@ export const useStudioWorkflow = ({
     if (!report) return;
 
     let nextResourcesSnapshot: ResourceItem[] = [];
+    const diagnostics: PreflightResourceDiagnostic[] = [];
 
     setResources((previous) => {
       nextResourcesSnapshot = mergeResourcesFromPreflight({
         markdownContent: mdContentRef.current,
         report,
         previousResources: previous,
+        onDiagnostic: (diagnostic) => {
+          diagnostics.push(diagnostic);
+        },
       });
       return nextResourcesSnapshot;
     });
@@ -826,6 +864,42 @@ export const useStudioWorkflow = ({
         )?.path || null
       );
     });
+
+    const previousDiagnosticSignatures = new Set(lastPreflightDiagnosticsRef.current);
+    const currentDiagnosticSignatures = diagnostics
+      .map(preflightDiagnosticSignature)
+      .sort((left, right) => left.localeCompare(right));
+
+    for (const diagnostic of diagnostics) {
+      const signature = preflightDiagnosticSignature(diagnostic);
+      if (previousDiagnosticSignatures.has(signature)) {
+        continue;
+      }
+
+      if (diagnostic.type === 'multiple-occurrences') {
+        console.info('[mdship] preflight resource matched multiple markdown locations', {
+          resourcePath:
+            diagnostic.resolvedPath || diagnostic.normalizedPath || diagnostic.originalPath,
+          originalPath: diagnostic.originalPath,
+          occurrenceCount: diagnostic.occurrenceCount,
+          lineIndexes: diagnostic.lineIndexes?.map((lineIndex) => lineIndex + 1),
+        });
+        continue;
+      }
+
+      console.warn('[mdship] preflight resource did not map to a markdown line', {
+        resourcePath:
+          diagnostic.resolvedPath || diagnostic.normalizedPath || diagnostic.originalPath,
+        originalPath: diagnostic.originalPath,
+        normalizedPath: diagnostic.normalizedPath,
+        comparablePath: diagnostic.comparablePath,
+        reason: diagnostic.reason,
+        explanation: explainPreflightDiagnosticReason(diagnostic.reason),
+        candidatePaths: diagnostic.candidatePaths,
+      });
+    }
+
+    lastPreflightDiagnosticsRef.current = currentDiagnosticSignatures;
   }, []);
 
   const readPreflightReport = useCallback(
@@ -1459,6 +1533,7 @@ export const useStudioWorkflow = ({
     setPackedDocumentPath(null);
     setRuntimeReady(false);
     setRuntimeMdshipPath('');
+    lastPreflightDiagnosticsRef.current = [];
     setLastError(null);
     setStatusMessage('');
   }, [handleMainFileChange, t]);

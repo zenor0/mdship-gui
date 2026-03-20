@@ -58,6 +58,12 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
     const parts = normalized.split('/').filter(Boolean);
     return parts[parts.length - 1] || value;
   };
+  const getResourceOccurrenceCount = (resource: ResourceItem): number =>
+    resource.occurrences && resource.occurrences.length > 0
+      ? resource.occurrences.length
+      : resource.lineIndex >= 0
+        ? 1
+        : 0;
 
   return (
     <div
@@ -202,6 +208,11 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                               count: res.lineIndex >= 0 ? res.lineIndex + 1 : '-',
                             })}
                           </span>
+                          {getResourceOccurrenceCount(res) > 1 && (
+                            <span className="text-[10px] text-zinc-400">
+                              +{getResourceOccurrenceCount(res) - 1}
+                            </span>
+                          )}
 
                           {/* Status Indicators */}
                           {res.isMissing && !res.ignored && (
