@@ -3,6 +3,9 @@ import { FileCode, FileQuestion, FolderOpen, Loader2 } from 'lucide-react';
 import { readWorkspaceFileBase64, readWorkspaceTextFile } from '../infrastructure/runtime';
 import { ProjectFile } from '../shared/types';
 import { useTranslation } from 'react-i18next';
+import { Badge } from './ui/badge';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './ui/empty';
+import { ScrollArea } from './ui/scroll-area';
 
 const LazyPdfPreview = React.lazy(async () => {
   const module = await import('./studio/PdfPreview');
@@ -300,39 +303,69 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
 
   if (!file) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 bg-zinc-50/50 dark:bg-zinc-950">
-        <div className="w-16 h-16 bg-zinc-200 dark:bg-zinc-800 rounded-full flex items-center justify-center mb-4">
-          <FileCode className="w-8 h-8 opacity-50" />
-        </div>
-        <p className="text-sm">{emptyMessage || t('artifactPreview.selectFromPanel')}</p>
+      <div className="flex h-full items-center justify-center bg-zinc-50/50 dark:bg-zinc-950 p-6">
+        <Empty className="max-w-md border-none bg-transparent">
+          <EmptyHeader>
+            <EmptyMedia className="size-16">
+              <FileCode className="h-8 w-8 opacity-60" />
+            </EmptyMedia>
+            <EmptyTitle>{t('artifactPreview.selectFromPanel')}</EmptyTitle>
+            <EmptyDescription>
+              {emptyMessage || t('artifactPreview.selectFromPanel')}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
 
   if (file.type === 'folder') {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
-        <FolderOpen className="w-12 h-12 mb-3 opacity-30" />
-        <p className="text-sm">{folderMessage || t('artifactPreview.selectFile')}</p>
+      <div className="flex h-full items-center justify-center bg-zinc-50/50 dark:bg-zinc-950 p-6">
+        <Empty className="max-w-md border-none bg-transparent">
+          <EmptyHeader>
+            <EmptyMedia>
+              <FolderOpen className="h-5 w-5" />
+            </EmptyMedia>
+            <EmptyTitle>{t('artifactPreview.selectFile')}</EmptyTitle>
+            <EmptyDescription>{folderMessage || t('artifactPreview.selectFile')}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
 
   if (isLoading) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
-        <Loader2 className="w-6 h-6 animate-spin mb-3" />
-        <p className="text-sm">{t('artifactPreview.loading')}</p>
+      <div className="flex h-full items-center justify-center bg-zinc-50/50 dark:bg-zinc-950 p-6">
+        <Empty className="max-w-md border-none bg-transparent">
+          <EmptyHeader>
+            <EmptyMedia>
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </EmptyMedia>
+            <EmptyTitle>{t('artifactPreview.loading')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-red-600 dark:text-red-400 bg-zinc-50/50 dark:bg-zinc-950 px-6 text-center">
-        <FileQuestion className="w-12 h-12 mb-3 opacity-40" />
-        <p className="text-sm font-medium">{t('artifactPreview.failedTitle')}</p>
-        <p className="text-xs mt-2 whitespace-pre-wrap break-words opacity-90">{error}</p>
+      <div className="flex h-full items-center justify-center bg-zinc-50/50 dark:bg-zinc-950 p-6">
+        <Empty className="max-w-md border-red-200 bg-red-50/50 dark:border-red-500/20 dark:bg-red-500/5">
+          <EmptyHeader>
+            <EmptyMedia className="bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300">
+              <FileQuestion className="h-5 w-5" />
+            </EmptyMedia>
+            <EmptyTitle className="text-red-700 dark:text-red-300">
+              {t('artifactPreview.failedTitle')}
+            </EmptyTitle>
+            <EmptyDescription className="whitespace-pre-wrap break-words text-red-600/80 dark:text-red-300/80">
+              {error}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
@@ -359,23 +392,25 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
 
   if (kind === 'image' && binaryObjectUrl) {
     return (
-      <div className="w-full h-full bg-zinc-100 dark:bg-zinc-950 p-4 overflow-auto">
-        <div
-          className="w-full h-full rounded-lg border border-zinc-200 dark:border-zinc-800 flex items-center justify-center"
-          style={{
-            backgroundImage:
-              'linear-gradient(45deg, rgba(148, 163, 184, 0.15) 25%, transparent 25%), linear-gradient(-45deg, rgba(148, 163, 184, 0.15) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.15) 75%), linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.15) 75%)',
-            backgroundSize: '20px 20px',
-            backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
-          }}
-        >
-          <img
-            src={binaryObjectUrl}
-            alt={file.name}
-            className="max-w-full max-h-full object-contain"
-          />
+      <ScrollArea className="h-full w-full bg-zinc-100 dark:bg-zinc-950">
+        <div className="flex min-h-full items-center justify-center p-4">
+          <div
+            className="flex h-full w-full items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800"
+            style={{
+              backgroundImage:
+                'linear-gradient(45deg, rgba(148, 163, 184, 0.15) 25%, transparent 25%), linear-gradient(-45deg, rgba(148, 163, 184, 0.15) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.15) 75%), linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.15) 75%)',
+              backgroundSize: '20px 20px',
+              backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
+            }}
+          >
+            <img
+              src={binaryObjectUrl}
+              alt={file.name}
+              className="max-w-full max-h-full object-contain"
+            />
+          </div>
         </div>
-      </div>
+      </ScrollArea>
     );
   }
 
@@ -387,9 +422,9 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
       <div className="h-full flex flex-col bg-white dark:bg-zinc-900">
         <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
           <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{file.path}</span>
-          <span className="text-[10px] font-semibold tracking-wide uppercase text-zinc-400 dark:text-zinc-500">
+          <Badge variant="outline" className="uppercase">
             {extension || t('artifactPreview.textType')}
-          </span>
+          </Badge>
         </div>
         <Suspense
           fallback={
@@ -416,24 +451,30 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
       <div className="h-full flex flex-col bg-white dark:bg-zinc-900">
         <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
           <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{file.path}</span>
-          <span className="text-[10px] font-semibold tracking-wide uppercase text-zinc-400 dark:text-zinc-500">
-            DOCX
-          </span>
+          <Badge variant="outline">DOCX</Badge>
         </div>
-        <div className="flex-1 overflow-auto p-6">
-          <article
-            className="max-w-none text-sm leading-relaxed text-zinc-700 dark:text-zinc-200 [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:mb-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mb-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mb-2 [&_p]:mb-3 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-zinc-200 dark:[&_td]:border-zinc-700 [&_td]:p-2 [&_th]:border [&_th]:border-zinc-200 dark:[&_th]:border-zinc-700 [&_th]:p-2 [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 dark:[&_blockquote]:border-zinc-700 [&_blockquote]:pl-3 [&_blockquote]:italic"
-            dangerouslySetInnerHTML={{ __html: docxHtml }}
-          />
-        </div>
+        <ScrollArea className="flex-1">
+          <div className="p-6">
+            <article
+              className="max-w-none text-sm leading-relaxed text-zinc-700 dark:text-zinc-200 [&_h1]:mb-4 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_p]:mb-3 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-zinc-200 dark:[&_td]:border-zinc-700 [&_td]:p-2 [&_th]:border [&_th]:border-zinc-200 dark:[&_th]:border-zinc-700 [&_th]:p-2 [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 dark:[&_blockquote]:border-zinc-700 [&_blockquote]:pl-3 [&_blockquote]:italic"
+              dangerouslySetInnerHTML={{ __html: docxHtml }}
+            />
+          </div>
+        </ScrollArea>
       </div>
     );
   }
 
   return (
-    <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 bg-zinc-50/50 dark:bg-zinc-950">
-      <FileQuestion className="w-12 h-12 mb-3 opacity-30" />
-      <p className="text-sm">{t('artifactPreview.unsupportedType')}</p>
+    <div className="flex h-full items-center justify-center bg-zinc-50/50 dark:bg-zinc-950 p-6">
+      <Empty className="max-w-md border-none bg-transparent">
+        <EmptyHeader>
+          <EmptyMedia>
+            <FileQuestion className="h-5 w-5" />
+          </EmptyMedia>
+          <EmptyTitle>{t('artifactPreview.unsupportedType')}</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
     </div>
   );
 };

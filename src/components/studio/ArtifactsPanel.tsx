@@ -4,6 +4,7 @@ import { Package } from 'lucide-react';
 import { FileExplorer } from '../FileExplorer';
 import { ProjectFile } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty';
 
 interface ArtifactsPanelProps {
   projectFiles: ProjectFile[];
@@ -40,13 +41,27 @@ export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
             {t('artifacts.title')}
           </span>
         </div>
-        <div className="flex-1 overflow-y-auto">
-          <FileExplorer
-            files={projectFiles}
-            selectedFileId={selectedResultFile?.id || null}
-            workspaceDir={workspaceDir}
-            onSelectFile={setSelectedResultFile}
-          />
+        <div className="min-h-0 flex-1">
+          {projectFiles.length > 0 ? (
+            <FileExplorer
+              files={projectFiles}
+              selectedFileId={selectedResultFile?.id || null}
+              workspaceDir={workspaceDir}
+              onSelectFile={setSelectedResultFile}
+            />
+          ) : (
+            <div className="flex h-full items-center p-4">
+              <Empty className="w-full border-none bg-transparent">
+                <EmptyHeader>
+                  <EmptyMedia>
+                    <Package className="h-5 w-5" />
+                  </EmptyMedia>
+                  <EmptyTitle>{t('artifacts.title')}</EmptyTitle>
+                  <EmptyDescription>{t('artifactPreview.selectFromPanel')}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            </div>
+          )}
         </div>
       </motion.div>
     </div>

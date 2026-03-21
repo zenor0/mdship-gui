@@ -1,4 +1,5 @@
 import React from 'react';
+import { Loader2 } from 'lucide-react';
 import { Button as ShadcnButton } from './ui/button';
 import { cn } from '../lib/utils';
 
@@ -21,11 +22,10 @@ export const Button: React.FC<ButtonProps> = ({
       size={size}
       className={cn(className)}
       disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       {...props}
     >
-      {isLoading ? (
-        <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-      ) : null}
+      {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
       {children}
     </ShadcnButton>
   );

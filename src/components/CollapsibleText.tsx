@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Button } from './ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
+import { ScrollArea } from './ui/scroll-area';
 
 interface CollapsibleTextProps {
   text: string;
@@ -42,10 +46,11 @@ export const CollapsibleText: React.FC<CollapsibleTextProps> = ({
   collapsedMaxLines = 14,
 }) => {
   const { t } = useTranslation();
+  const [isOpen, setIsOpen] = useState(false);
   const { preview, isTruncated } = buildPreviewText(text, collapsedMaxChars, collapsedMaxLines);
   const baseTextClass = joinClassNames('whitespace-pre-wrap break-words', textClassName);
   const detailsTextClass = joinClassNames(
-    'mt-2 max-h-72 overflow-y-auto pr-1 whitespace-pre-wrap break-words',
+    'whitespace-pre-wrap break-words',
     textClassName,
     detailsContentClassName,
   );
@@ -55,14 +60,28 @@ export const CollapsibleText: React.FC<CollapsibleTextProps> = ({
   }
 
   return (
-    <div className={className}>
+    <Collapsible open={isOpen} onOpenChange={setIsOpen} className={className}>
       <div className={baseTextClass}>{preview}</div>
-      <details className="mt-1">
-        <summary className="cursor-pointer select-none text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="mt-1 h-auto px-0 text-[11px] font-medium text-zinc-600 hover:bg-transparent hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+        >
+          {isOpen ? (
+            <ChevronUp className="mr-1 h-3 w-3" />
+          ) : (
+            <ChevronDown className="mr-1 h-3 w-3" />
+          )}
           {t('common.showFullDetails')}
-        </summary>
-        <div className={detailsTextClass}>{text}</div>
-      </details>
-    </div>
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-2 overflow-hidden">
+        <ScrollArea className="max-h-72">
+          <div className={joinClassNames('pr-3', detailsTextClass)}>{text}</div>
+        </ScrollArea>
+      </CollapsibleContent>
+    </Collapsible>
   );
 };

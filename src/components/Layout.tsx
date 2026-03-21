@@ -6,6 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { WorkspaceHistoryEntry } from '../infrastructure/runtime';
 import { cn } from '../lib/utils';
+import { Badge } from './ui/badge';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './ui/empty';
+import { ScrollArea } from './ui/scroll-area';
+import { Skeleton } from './ui/skeleton';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -141,9 +145,9 @@ export const Layout: React.FC<LayoutProps> = ({
                         <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                           {t('layout.recentWorkspaces')}
                         </span>
-                        <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                          {historyEntries.length}
-                        </span>
+                        <div className="mt-1">
+                          <Badge variant="secondary">{historyEntries.length}</Badge>
+                        </div>
                       </div>
                     </div>
 
@@ -159,52 +163,69 @@ export const Layout: React.FC<LayoutProps> = ({
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-2">
-                  {isHistoryLoading ? (
-                    <div className="px-3 py-6 text-sm text-zinc-500 dark:text-zinc-400">
-                      {t('layout.loadingHistory')}
-                    </div>
-                  ) : historyEntries.length === 0 ? (
-                    <div className="px-3 py-6 text-sm text-zinc-500 dark:text-zinc-400">
-                      {t('layout.emptyHistory')}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-2">
-                      {historyEntries.map((entry) => {
-                        const isActive = activeWorkspaceDir === entry.path;
-
-                        return (
-                          <button
-                            key={entry.path}
-                            type="button"
-                            onClick={() => onSelectHistory(entry)}
-                            className={cn(
-                              'group flex w-full flex-col gap-1 rounded-xl border p-3 text-left transition-colors',
-                              isActive
-                                ? 'border-zinc-300 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/80'
-                                : 'border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800/50',
-                            )}
+                <ScrollArea className="flex-1">
+                  <div className="p-2">
+                    {isHistoryLoading ? (
+                      <div className="space-y-2 px-1 py-2">
+                        {Array.from({ length: 4 }).map((_, index) => (
+                          <div
+                            key={index}
+                            className="rounded-xl border border-zinc-200/80 bg-white/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/60"
                           >
-                            <div className="flex items-start justify-between gap-3">
-                              <span className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                                {entry.name}
-                              </span>
-                              <span className="shrink-0 text-[10px] text-zinc-400">
-                                {formatRelativeTimestamp(entry.updatedAtUnixMs)}
-                              </span>
-                            </div>
-                            <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                              {entry.path}
-                            </p>
-                            <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                              {formatBytes(entry.sizeBytes)}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                            <Skeleton className="h-4 w-1/2" />
+                            <Skeleton className="mt-3 h-3 w-full" />
+                            <Skeleton className="mt-2 h-3 w-1/3" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : historyEntries.length === 0 ? (
+                      <Empty className="border-none bg-transparent shadow-none">
+                        <EmptyHeader>
+                          <EmptyMedia>
+                            <History className="size-5" />
+                          </EmptyMedia>
+                          <EmptyTitle>{t('layout.recentWorkspaces')}</EmptyTitle>
+                          <EmptyDescription>{t('layout.emptyHistory')}</EmptyDescription>
+                        </EmptyHeader>
+                      </Empty>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        {historyEntries.map((entry) => {
+                          const isActive = activeWorkspaceDir === entry.path;
+
+                          return (
+                            <button
+                              key={entry.path}
+                              type="button"
+                              onClick={() => onSelectHistory(entry)}
+                              className={cn(
+                                'group flex w-full flex-col gap-1 rounded-xl border p-3 text-left transition-colors',
+                                isActive
+                                  ? 'border-zinc-300 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/80'
+                                  : 'border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800/50',
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <span className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                  {entry.name}
+                                </span>
+                                <Badge variant="outline" className="shrink-0">
+                                  {formatRelativeTimestamp(entry.updatedAtUnixMs)}
+                                </Badge>
+                              </div>
+                              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                {entry.path}
+                              </p>
+                              <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                                {formatBytes(entry.sizeBytes)}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </ScrollArea>
               </motion.aside>
             </>
           ) : null}

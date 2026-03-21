@@ -27,8 +27,14 @@ import { Dialog, DialogContent } from './ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { Switch } from './ui/switch';
 import { Input } from './ui/input';
+import { Label } from './ui/label';
 import { Slider } from './ui/slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Badge } from './ui/badge';
+import { Progress } from './ui/progress';
+import { RadioGroup, RadioGroupItem } from './ui/radio-group';
+import { ScrollArea } from './ui/scroll-area';
+import { Separator } from './ui/separator';
 import {
   assertRuntimeCommandOk,
   clearResolvedBinaryCache,
@@ -56,6 +62,7 @@ import {
   runCheck as runRuntimeCheck,
   ManagedRuntimeTool,
 } from '../infrastructure/runtime';
+import { cn } from '../lib/utils';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -906,7 +913,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100 mb-4 flex items-center gap-2">
                 <Palette className="w-5 h-5" /> {t('settings.general.appearance')}
               </h3>
-              <div className="grid grid-cols-3 gap-4">
+              <RadioGroup
+                value={localSettings.theme}
+                onValueChange={(value) => handleChange('theme', value as DesktopSettings['theme'])}
+                className="grid grid-cols-3 gap-4"
+              >
                 {[
                   { id: 'light', label: t('settings.general.themes.light'), icon: Sun },
                   { id: 'dark', label: t('settings.general.themes.dark'), icon: Moon },
@@ -915,24 +926,23 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   const isSelected = localSettings.theme === item.id;
                   const Icon = item.icon;
                   return (
-                    <button
+                    <Label
                       key={item.id}
-                      onClick={() => handleChange('theme', item.id)}
-                      className={`
-                            flex flex-col items-center justify-center gap-3 py-4 rounded-xl border-2 transition-all
-                            ${
-                              isSelected
-                                ? 'border-zinc-900 bg-zinc-50 dark:border-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
-                                : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
-                            }
-                            `}
+                      htmlFor={`theme-${item.id}`}
+                      className={cn(
+                        'flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 py-4 transition-all',
+                        isSelected
+                          ? 'border-zinc-900 bg-zinc-50 text-zinc-900 dark:border-zinc-100 dark:bg-zinc-800 dark:text-zinc-100'
+                          : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/50',
+                      )}
                     >
+                      <RadioGroupItem id={`theme-${item.id}`} value={item.id} className="sr-only" />
                       <Icon className={`w-6 h-6 ${isSelected ? 'fill-current' : ''}`} />
                       <span className="text-sm font-medium">{item.label}</span>
-                    </button>
+                    </Label>
                   );
                 })}
-              </div>
+              </RadioGroup>
             </div>
 
             <div className="pt-6 border-t border-zinc-100 dark:border-zinc-800">
@@ -1348,17 +1358,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                             <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                               {getManagedToolLabel(toolName)}
                             </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                                tool.installed
-                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                                  : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
-                              }`}
-                            >
+                            <Badge variant={tool.installed ? 'success' : 'warning'}>
                               {tool.installed
                                 ? t('settings.runtime.managedStatusInstalled')
                                 : t('settings.runtime.managedStatusMissing')}
-                            </span>
+                            </Badge>
                           </div>
                           <div className="text-xs text-zinc-500 dark:text-zinc-400">
                             {tool.repo}
@@ -1392,12 +1396,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                                 </div>
                               )}
                               {progressPercent !== null && (
-                                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                                  <div
-                                    className="h-full rounded-full bg-zinc-900 transition-[width] duration-200 dark:bg-zinc-100"
-                                    style={{ width: `${progressPercent}%` }}
-                                  />
-                                </div>
+                                <Progress className="mt-2 h-1.5" value={progressPercent} />
                               )}
                             </div>
                           )}
@@ -1422,7 +1421,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
             <div className="space-y-4">
               <PathConfig label={t('settings.runtime.mdship')} valueKey="mdshipPath" />
-              <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-4"></div>
+              <Separator className="my-4" />
               <PathConfig label={t('settings.runtime.latex')} valueKey="latexPath" />
               <PathConfig label={t('settings.runtime.typst')} valueKey="typstPath" />
               <PathConfig label={t('settings.runtime.pandoc')} valueKey="pandocPath" />
@@ -1505,7 +1504,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
             </div>
 
-            <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
+            <Separator />
 
             <div className="space-y-4">
               <h3 className="text-base font-medium text-zinc-900 dark:text-zinc-100">
@@ -1552,7 +1551,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
             </div>
 
-            <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
+            <Separator />
 
             <div className="space-y-4">
               <h3 className="text-base font-medium text-zinc-900 dark:text-zinc-100">
@@ -1585,7 +1584,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
             </div>
 
-            <div className="h-px bg-zinc-100 dark:bg-zinc-800"></div>
+            <Separator />
 
             <div className="space-y-4">
               <h3 className="text-base font-medium text-zinc-900 dark:text-zinc-100">
@@ -1749,7 +1748,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </Button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-8">{renderTabContent()}</div>
+            <ScrollArea className="flex-1">
+              <div className="p-8">{renderTabContent()}</div>
+            </ScrollArea>
 
             <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3">
               <Button

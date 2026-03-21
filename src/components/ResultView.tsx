@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { ProjectFile } from '../shared/types';
 import { FileExplorer } from './FileExplorer';
 import { Previewer } from './Previewer';
-import { ResizablePanel } from './ResizablePanel';
 import { Button } from './Button';
 import { ChevronDown, Archive, FileType, RotateCcw, PackageCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +13,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
+import { Badge } from './ui/badge';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './ui/empty';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from './ui/resizable';
+import { Separator } from './ui/separator';
+import { Skeleton } from './ui/skeleton';
 
 interface ResultViewProps {
   files: ProjectFile[];
@@ -34,18 +38,34 @@ export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isL
         <div className="h-14 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900"></div>
         <div className="flex flex-1 overflow-hidden">
           <div className="w-[280px] border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 space-y-3">
-            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-1/2 mb-4"></div>
-            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-full"></div>
-            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-3/4"></div>
-            <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-4/5"></div>
+            <Skeleton className="mb-4 h-4 w-1/2" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-4/5" />
           </div>
           <div className="flex-1 bg-white dark:bg-zinc-900 p-8 flex items-center justify-center">
             <div className="flex flex-col items-center gap-4">
-              <div className="w-8 h-8 border-2 border-zinc-900 dark:border-zinc-100 border-t-transparent rounded-full animate-spin"></div>
+              <Skeleton className="h-8 w-8 rounded-full" />
               <p className="text-zinc-500 font-medium">{t('resultView.buildingPackage')}</p>
             </div>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (files.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center rounded-lg border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <Empty className="max-w-md">
+          <EmptyHeader>
+            <EmptyMedia>
+              <Archive className="h-5 w-5" />
+            </EmptyMedia>
+            <EmptyTitle>{t('resultView.packageReady')}</EmptyTitle>
+            <EmptyDescription>{t('previewer.selectFromExplorer')}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
@@ -64,10 +84,10 @@ export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isL
             <PackageCheck className="w-5 h-5" />
             <span className="font-semibold text-sm">{t('resultView.packageReady')}</span>
           </div>
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-700"></div>
-          <div className="text-xs text-zinc-500 dark:text-zinc-400 flex gap-3">
-            <span>{t('resultView.filesCount', { count: fileCount })}</span>
-            <span>{totalSize}</span>
+          <Separator orientation="vertical" className="h-4" />
+          <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <Badge variant="secondary">{t('resultView.filesCount', { count: fileCount })}</Badge>
+            <Badge variant="outline">{totalSize}</Badge>
           </div>
         </div>
 
@@ -101,7 +121,7 @@ export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isL
             {t('resultView.downloadZip')}
           </Button>
 
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-700 mx-1"></div>
+          <Separator orientation="vertical" className="mx-1 h-4" />
 
           <Button
             variant="ghost"
@@ -115,16 +135,19 @@ export const ResultView: React.FC<ResultViewProps> = ({ files, onNewProject, isL
       </div>
 
       {/* Main Content Split Pane */}
-      <ResizablePanel
-        left={
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel defaultSize={30} minSize={20}>
           <FileExplorer
             files={files}
             selectedFileId={selectedFile?.id || null}
             onSelectFile={setSelectedFile}
           />
-        }
-        right={<Previewer file={selectedFile} />}
-      />
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize={70} minSize={30}>
+          <Previewer file={selectedFile} />
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   );
 };

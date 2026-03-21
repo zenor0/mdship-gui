@@ -23,6 +23,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from './ui/context-menu';
+import { ScrollArea } from './ui/scroll-area';
 
 interface FileExplorerProps {
   files: ProjectFile[];
@@ -196,18 +197,20 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
   return (
     <div className="flex h-full w-full flex-col">
-      <div className="flex-1 overflow-y-auto py-2">
-        {files.map((file) => (
-          <FileItem
-            key={file.id}
-            file={file}
-            level={0}
-            selectedId={selectedFileId}
-            onSelect={onSelectFile}
-            onDownload={handleDownload}
-          />
-        ))}
-      </div>
+      <ScrollArea className="flex-1">
+        <div className="py-2">
+          {files.map((file) => (
+            <FileItem
+              key={file.id}
+              file={file}
+              level={0}
+              selectedId={selectedFileId}
+              onSelect={onSelectFile}
+              onDownload={handleDownload}
+            />
+          ))}
+        </div>
+      </ScrollArea>
     </div>
   );
 };
