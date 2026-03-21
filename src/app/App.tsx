@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Layout } from '../components/Layout';
+import { HistoryDrawer } from '../components/history/HistoryDrawer';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { DesktopSettings } from '../shared/types';
 import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
@@ -257,12 +258,19 @@ const App: React.FC = () => {
       onOpenSettings={() => setShowSettings(true)}
       isHistoryOpen={isHistoryOpen}
       onToggleHistory={() => setIsHistoryOpen((prev) => !prev)}
-      historyEntries={historyEntries}
-      isHistoryLoading={isHistoryLoading}
-      activeWorkspaceDir={activeWorkspaceDir}
-      onSelectHistory={(entry) => {
-        void handleSelectHistory(entry);
-      }}
+      renderContentOverlay={(container) => (
+        <HistoryDrawer
+          container={container}
+          open={isHistoryOpen}
+          onOpenChange={setIsHistoryOpen}
+          historyEntries={historyEntries}
+          isHistoryLoading={isHistoryLoading}
+          activeWorkspaceDir={activeWorkspaceDir}
+          onSelectHistory={(entry) => {
+            void handleSelectHistory(entry);
+          }}
+        />
+      )}
     >
       <SettingsPanel
         isOpen={showSettings}
