@@ -25,6 +25,7 @@ const zh: ResourceLanguage = {
       recentWorkspaces: '最近工作区',
       recentPackages: '最近打包',
       closeHistory: '关闭历史记录',
+      historyCount: '{{count}} 条记录',
       loadingHistory: '正在加载历史记录...',
       emptyHistory: '当前还没有可用的缓存工作区。',
       hoursAgo: '{{count}} 小时前',

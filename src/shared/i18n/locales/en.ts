@@ -26,6 +26,7 @@ const en: ResourceLanguage = {
       recentWorkspaces: 'Recent Workspaces',
       recentPackages: 'Recent Packages',
       closeHistory: 'Close history',
+      historyCount: '{{count}} entries',
       loadingHistory: 'Loading history...',
       emptyHistory: 'No cached workspaces yet.',
       hoursAgo: '{{count}}h ago',
