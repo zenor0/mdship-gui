@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DesktopSettings, ManagedToolInstallLocation, ManagedToolName } from '../shared/types';
 import { Button } from './Button';
 import {
@@ -21,6 +21,11 @@ import {
   Terminal,
 } from 'lucide-react';
 import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
+import {
+  createDesktopConfig,
+  getManagedToolRuntimeConfig,
+  normalizeDesktopSettings,
+} from '../shared/desktop-settings';
 import { useDialog } from './DialogProvider';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent } from './ui/dialog';
@@ -136,6 +141,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     Record<string, ManagedToolInstallProgress>
   >({});
   const installProgressRef = useRef<Record<string, ManagedToolInstallProgress>>({});
+  const persistedConfig = useMemo(() => createDesktopConfig(settings), [settings]);
+  const localConfig = useMemo(() => createDesktopConfig(localSettings), [localSettings]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -178,13 +185,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    void refreshManagedTools(settings);
-  }, [isOpen, settings.toolInstallLocation, settings.toolInstallCustomRoot]);
+    void refreshManagedTools(persistedConfig.settings);
+  }, [
+    isOpen,
+    persistedConfig.runtime.toolInstallLocation,
+    persistedConfig.runtime.toolInstallCustomRoot,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
-    void refreshManagedTools(localSettings);
-  }, [isOpen, localSettings.toolInstallLocation, localSettings.toolInstallCustomRoot]);
+    void refreshManagedTools(localConfig.settings);
+  }, [isOpen, localConfig.runtime.toolInstallLocation, localConfig.runtime.toolInstallCustomRoot]);
 
   useEffect(() => {
     installProgressRef.current = installProgressByTool;
@@ -221,7 +232,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   if (!isOpen) return null;
 
   const cacheUsedMB = Number((cacheSummary.totalBytes / 1024 / 1024).toFixed(1));
-  const cacheLimitMB = localSettings.storageLimitGB * 1024;
+  const cacheLimitMB = localConfig.storage.storageLimitGB * 1024;
   const cachePercent = cacheLimitMB > 0 ? Math.min((cacheUsedMB / cacheLimitMB) * 100, 100) : 0;
 
   const handleChange = (key: keyof DesktopSettings, value: any) => {
@@ -233,8 +244,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   const handleSave = async () => {
     if (
-      localSettings.toolInstallLocation === 'custom' &&
-      !localSettings.toolInstallCustomRoot.trim()
+      localConfig.runtime.toolInstallLocation === 'custom' &&
+      !localConfig.runtime.toolInstallCustomRoot
     ) {
       await showAlert({
         title: t('settings.runtime.installRootPickFailedTitle'),
@@ -243,7 +254,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       return;
     }
 
-    onSave(localSettings);
+    onSave(normalizeDesktopSettings(localSettings));
     onClose();
   };
 
@@ -257,17 +268,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     nextSettings: Pick<
       DesktopSettings,
       'toolInstallLocation' | 'toolInstallCustomRoot'
-    > = localSettings,
+    > = localConfig.settings,
   ) => {
+    const managedToolConfig = getManagedToolRuntimeConfig(nextSettings);
+
     if (!isDesktopRuntime()) {
       setManagedTools([]);
       return;
     }
 
-    if (
-      nextSettings.toolInstallLocation === 'custom' &&
-      !nextSettings.toolInstallCustomRoot.trim()
-    ) {
+    if (managedToolConfig.installLocation === 'custom' && !managedToolConfig.customRoot) {
       setManagedTools([]);
       return;
     }
@@ -310,7 +320,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     try {
       for (const name of uniqueNames) {
         const installedTool = await installManagedTool({
-          settings: localSettings,
+          settings: localConfig.settings,
           name,
         });
         applyManagedToolPath(installedTool);
@@ -411,7 +421,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
 
     const { output, data, resolvedMdshipPath } = await runRuntimeCheck({
-      settings: localSettings,
+      settings: localConfig.settings,
       mdshipPath: options?.mdshipPath,
       autoResolveBinary: options?.autoResolveBinary,
       includeGlobalArgs: options?.includeGlobalArgs,
@@ -436,7 +446,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     setIsScanning(key as string);
     try {
       if (key === 'mdshipPath') {
-        const configuredPath = localSettings.mdshipPath.trim();
+        const configuredPath = localConfig.runtime.mdshipPath;
 
         if (configuredPath) {
           try {
@@ -453,11 +463,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
         const resolvedPath = await resolveBinaryPath(
           configuredPath || undefined,
-          localSettings.enableRuntimeCommandLogs,
-          {
-            installLocation: localSettings.toolInstallLocation,
-            customRoot: localSettings.toolInstallCustomRoot.trim() || undefined,
-          },
+          localConfig.runtime.enableRuntimeCommandLogs,
+          localConfig.runtime.managedToolConfig,
         );
         await executeCheck({
           mdshipPath: resolvedPath,
@@ -505,7 +512,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           t,
           context: 'scan',
           error: `${dependencyName} not found`,
-          mdshipPath: localSettings.mdshipPath,
+          mdshipPath: localConfig.runtime.mdshipPath,
         });
         const lines = [
           advice.message,
@@ -541,11 +548,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           try {
             const resolvedPath = await resolveBinaryPath(
               undefined,
-              localSettings.enableRuntimeCommandLogs,
-              {
-                installLocation: localSettings.toolInstallLocation,
-                customRoot: localSettings.toolInstallCustomRoot.trim() || undefined,
-              },
+              localConfig.runtime.enableRuntimeCommandLogs,
+              localConfig.runtime.managedToolConfig,
             );
             await executeCheck({
               mdshipPath: resolvedPath,
@@ -565,7 +569,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         t,
         context: 'scan',
         error,
-        mdshipPath: localSettings.mdshipPath,
+        mdshipPath: localConfig.runtime.mdshipPath,
       });
       await showAlert({
         title: advice.title,
@@ -623,7 +627,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         t,
         context: 'scan',
         error: missing.map((item) => `${item.name} not found`).join('; '),
-        mdshipPath: localSettings.mdshipPath,
+        mdshipPath: localConfig.runtime.mdshipPath,
       });
       const dependencyLines = missing.map((item) => {
         const reasonText = item.reasons?.join(', ') || '-';
@@ -675,7 +679,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         t,
         context: 'scan',
         error,
-        mdshipPath: localSettings.mdshipPath,
+        mdshipPath: localConfig.runtime.mdshipPath,
       });
       await showAlert({
         title: advice.title,

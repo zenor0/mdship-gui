@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Layout } from '../components/Layout';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { DesktopSettings } from '../shared/types';
@@ -15,7 +15,11 @@ import {
   saveAppSettings,
   WorkspaceHistoryEntry,
 } from '../infrastructure/runtime';
-import { DESKTOP_SETTINGS_STORAGE_KEY, normalizeDesktopSettings } from '../shared/desktop-settings';
+import {
+  createDesktopConfig,
+  DESKTOP_SETTINGS_STORAGE_KEY,
+  normalizeDesktopSettings,
+} from '../shared/desktop-settings';
 
 const App: React.FC = () => {
   const { t } = useTranslation();
@@ -53,7 +57,10 @@ const App: React.FC = () => {
   const [historyWorkspacePath, setHistoryWorkspacePath] = useState<string | null>(null);
   const [historyWorkspaceVersion, setHistoryWorkspaceVersion] = useState(0);
 
-  const workspaceCacheLimitBytes = Math.max(0, desktopSettings?.storageLimitGB || 0) * 1024 ** 3;
+  const desktopConfig = useMemo(
+    () => (desktopSettings ? createDesktopConfig(desktopSettings) : null),
+    [desktopSettings],
+  );
 
   useEffect(() => {
     if (!isDesktopRuntime()) {
@@ -93,59 +100,63 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!desktopSettings) {
+    if (!desktopConfig) {
       return;
     }
 
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
 
-    if (desktopSettings.theme === 'system') {
+    if (desktopConfig.general.theme === 'system') {
       const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches
         ? 'dark'
         : 'light';
       root.classList.add(systemTheme);
     } else {
-      root.classList.add(desktopSettings.theme);
+      root.classList.add(desktopConfig.general.theme);
     }
-  }, [desktopSettings?.theme]);
+  }, [desktopConfig]);
 
   useEffect(() => {
-    if (!desktopSettings || !settingsHydrated) {
+    if (!desktopConfig || !settingsHydrated) {
       return;
     }
 
     if (!isDesktopRuntime()) {
-      saveWebSettings(desktopSettings);
+      saveWebSettings(desktopConfig.settings);
       return;
     }
 
-    void saveAppSettings(desktopSettings).catch((error) => {
+    void saveAppSettings(desktopConfig.settings).catch((error) => {
       console.error('[mdship] failed to save desktop settings to settings.json', error);
     });
-  }, [desktopSettings, settingsHydrated]);
+  }, [desktopConfig, settingsHydrated]);
 
   useEffect(() => {
-    if (!desktopSettings || !settingsHydrated || !isDesktopRuntime()) {
+    if (!desktopConfig || !settingsHydrated || !isDesktopRuntime()) {
       return;
     }
 
     void cleanupWorkspaceCache({
-      keepHistory: desktopSettings.keepHistory,
-      maxEntries: desktopSettings.keepHistory ? desktopSettings.historyRetentionCount : 0,
-      maxTotalBytes: desktopSettings.keepHistory ? workspaceCacheLimitBytes : 0,
+      keepHistory: desktopConfig.storage.keepHistory,
+      maxEntries: desktopConfig.storage.keepHistory
+        ? desktopConfig.storage.historyRetentionCount
+        : 0,
+      maxTotalBytes: desktopConfig.storage.keepHistory
+        ? desktopConfig.storage.workspaceCacheLimitBytes
+        : 0,
       preservePaths: activeWorkspaceDir ? [activeWorkspaceDir] : [],
     }).catch((error) => {
       console.warn('[mdship] failed to apply workspace cache policy', error);
     });
-  }, [activeWorkspaceDir, desktopSettings, settingsHydrated, workspaceCacheLimitBytes]);
+  }, [activeWorkspaceDir, desktopConfig, settingsHydrated]);
 
   useEffect(() => {
-    if (!desktopSettings) {
+    if (!desktopConfig) {
       return;
     }
 
-    const preferredLanguage = resolveLanguagePreference(desktopSettings.language);
+    const preferredLanguage = resolveLanguagePreference(desktopConfig.general.language);
     void i18n
       .changeLanguage(preferredLanguage)
       .then(() => {
@@ -154,10 +165,10 @@ const App: React.FC = () => {
       .catch(() => {
         window.document.documentElement.lang = 'en';
       });
-  }, [desktopSettings?.language]);
+  }, [desktopConfig]);
 
   useEffect(() => {
-    if (!isDesktopRuntime() || !isHistoryOpen || !desktopSettings || !settingsHydrated) {
+    if (!isDesktopRuntime() || !isHistoryOpen || !desktopConfig || !settingsHydrated) {
       return;
     }
 
@@ -167,9 +178,13 @@ const App: React.FC = () => {
     void (async () => {
       try {
         await cleanupWorkspaceCache({
-          keepHistory: desktopSettings.keepHistory,
-          maxEntries: desktopSettings.keepHistory ? desktopSettings.historyRetentionCount : 0,
-          maxTotalBytes: desktopSettings.keepHistory ? workspaceCacheLimitBytes : 0,
+          keepHistory: desktopConfig.storage.keepHistory,
+          maxEntries: desktopConfig.storage.keepHistory
+            ? desktopConfig.storage.historyRetentionCount
+            : 0,
+          maxTotalBytes: desktopConfig.storage.keepHistory
+            ? desktopConfig.storage.workspaceCacheLimitBytes
+            : 0,
           preservePaths: activeWorkspaceDir ? [activeWorkspaceDir] : [],
         });
         const entries = await listWorkspaceHistory();
@@ -191,15 +206,9 @@ const App: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [
-    activeWorkspaceDir,
-    desktopSettings,
-    isHistoryOpen,
-    settingsHydrated,
-    workspaceCacheLimitBytes,
-  ]);
+  }, [activeWorkspaceDir, desktopConfig, isHistoryOpen, settingsHydrated]);
 
-  if (!desktopSettings) {
+  if (!desktopSettings || !desktopConfig) {
     return null;
   }
 
@@ -258,8 +267,8 @@ const App: React.FC = () => {
       <SettingsPanel
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
-        settings={desktopSettings}
-        onSave={setDesktopSettings}
+        settings={desktopConfig.settings}
+        onSave={(nextSettings) => setDesktopSettings(normalizeDesktopSettings(nextSettings))}
         activeWorkspaceDir={activeWorkspaceDir}
       />
 
@@ -267,7 +276,7 @@ const App: React.FC = () => {
         <div className="flex-1 overflow-hidden">
           <StudioView
             onShip={() => {}}
-            desktopSettings={desktopSettings}
+            desktopConfig={desktopConfig}
             homeNavigationVersion={homeNavigationVersion}
             onProjectActivityChange={setHasActiveProject}
             onWorkspaceDirChange={setActiveWorkspaceDir}

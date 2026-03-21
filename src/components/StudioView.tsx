@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FileAsset, ResourceItem, DesktopSettings, ProjectFile } from '../shared/types';
+import { FileAsset, ResourceItem, ProjectFile } from '../shared/types';
 import { UploadZone } from './UploadZone';
 import { isDesktopRuntime } from '../infrastructure/runtime';
 import { FileCode, Image as ImageIcon, RefreshCw, Search } from 'lucide-react';
@@ -14,10 +14,13 @@ import { toast } from 'sonner';
 import { useStudioWorkflow } from './studio/useStudioWorkflow';
 import { useDialog } from './DialogProvider';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from './ui/resizable';
+import { cn } from '../lib/utils';
+import { findMarkdownFile, getDraggedFiles, hasDraggedFiles } from './upload-files';
+import { DesktopConfig } from '../shared/desktop-settings';
 
 interface StudioViewProps {
   onShip: () => void;
-  desktopSettings: DesktopSettings;
+  desktopConfig: DesktopConfig;
   homeNavigationVersion?: number;
   historyWorkspacePath?: string | null;
   historyWorkspaceVersion?: number;
@@ -26,7 +29,7 @@ interface StudioViewProps {
 }
 
 export const StudioView: React.FC<StudioViewProps> = ({
-  desktopSettings,
+  desktopConfig,
   homeNavigationVersion = 0,
   historyWorkspacePath = null,
   historyWorkspaceVersion = 0,
@@ -92,7 +95,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
     handleConvert,
     handleViewSwitch,
     handleReset,
-  } = useStudioWorkflow({ desktopSettings, t, showConfirm });
+  } = useStudioWorkflow({ desktopConfig, t, showConfirm });
 
   const lastHomeNavigationVersionRef = useRef(homeNavigationVersion);
   const lastHistoryWorkspaceVersionRef = useRef(historyWorkspaceVersion);
@@ -103,10 +106,12 @@ export const StudioView: React.FC<StudioViewProps> = ({
   const [isDebugOpen, setIsDebugOpen] = useState(false);
   const [isConvertMenuOpen, setIsConvertMenuOpen] = useState(false);
   const [activePreviewLineNumber, setActivePreviewLineNumber] = useState<number | null>(null);
+  const [isHomeDragging, setIsHomeDragging] = useState(false);
 
   const bibInputRef = useRef<HTMLInputElement>(null);
   const [replacingPath, setReplacingPath] = useState<string | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
+  const homeDragDepthRef = useRef(0);
   const quietStatusMessages = useMemo(
     () =>
       new Set([
@@ -123,10 +128,10 @@ export const StudioView: React.FC<StudioViewProps> = ({
   );
 
   useEffect(() => {
-    if (!desktopSettings.enableDebugPanel) {
+    if (!desktopConfig.general.enableDebugPanel) {
       setIsDebugOpen(false);
     }
-  }, [desktopSettings.enableDebugPanel]);
+  }, [desktopConfig.general.enableDebugPanel]);
 
   useEffect(() => {
     const hasProjectInProgress = Boolean(
@@ -182,6 +187,8 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
   useEffect(() => {
     if (mainFile) {
+      homeDragDepthRef.current = 0;
+      setIsHomeDragging(false);
       return;
     }
     lastStatusToastRef.current = '';
@@ -263,6 +270,71 @@ export const StudioView: React.FC<StudioViewProps> = ({
     [getResourceLineIndexes, setSelectedResourcePath],
   );
 
+  const resetHomeDragState = useCallback(() => {
+    homeDragDepthRef.current = 0;
+    setIsHomeDragging(false);
+  }, []);
+
+  const handleHomeDragEnter = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (mainFile || !hasDraggedFiles(event.dataTransfer)) {
+        return;
+      }
+      event.preventDefault();
+      homeDragDepthRef.current += 1;
+      setIsHomeDragging(true);
+    },
+    [mainFile],
+  );
+
+  const handleHomeDragOver = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (mainFile || !hasDraggedFiles(event.dataTransfer)) {
+        return;
+      }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      if (!isHomeDragging) {
+        setIsHomeDragging(true);
+      }
+    },
+    [isHomeDragging, mainFile],
+  );
+
+  const handleHomeDragLeave = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      if (mainFile || !hasDraggedFiles(event.dataTransfer)) {
+        return;
+      }
+      event.preventDefault();
+      homeDragDepthRef.current = Math.max(0, homeDragDepthRef.current - 1);
+      if (homeDragDepthRef.current === 0) {
+        setIsHomeDragging(false);
+      }
+    },
+    [mainFile],
+  );
+
+  const handleHomeDrop = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      const alreadyHandled = event.isDefaultPrevented();
+      if (mainFile || !hasDraggedFiles(event.dataTransfer)) {
+        resetHomeDragState();
+        return;
+      }
+      event.preventDefault();
+      resetHomeDragState();
+      if (alreadyHandled) {
+        return;
+      }
+      const markdownFile = findMarkdownFile(getDraggedFiles(event.dataTransfer));
+      if (markdownFile) {
+        handleMainFileChange(markdownFile);
+      }
+    },
+    [handleMainFileChange, mainFile, resetHomeDragState],
+  );
+
   const handleBibSelect = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
@@ -316,7 +388,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
   return (
     <div className="h-full w-full bg-zinc-50 dark:bg-black font-sans text-zinc-900 dark:text-zinc-100 overflow-hidden flex flex-col">
-      {desktopSettings.enableDebugPanel && (
+      {desktopConfig.general.enableDebugPanel && (
         <DebugPanel
           isDebugOpen={isDebugOpen}
           setIsDebugOpen={setIsDebugOpen}
@@ -350,27 +422,58 @@ export const StudioView: React.FC<StudioViewProps> = ({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95, filter: 'blur(10px)' }}
               transition={{ duration: 0.3 }}
-              className="flex-1 flex flex-col items-center justify-center p-8"
+              onDragEnter={handleHomeDragEnter}
+              onDragOver={handleHomeDragOver}
+              onDragLeave={handleHomeDragLeave}
+              onDrop={handleHomeDrop}
+              className={cn(
+                'relative flex-1 overflow-hidden p-8',
+                isHomeDragging && 'bg-zinc-100/80 dark:bg-zinc-900/70',
+              )}
             >
-              <div className="w-full max-w-md space-y-8">
-                <div className="text-center space-y-2">
-                  <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                    {t('studio.importProject')}
-                  </h1>
-                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                    {t('studio.uploadPrompt')}
-                  </p>
-                </div>
+              <AnimatePresence>
+                {isHomeDragging && (
+                  <motion.div
+                    key="upload-drop-overlay"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.18 }}
+                    className="pointer-events-none absolute inset-6 z-10 flex items-center justify-center rounded-[2rem] border-2 border-dashed border-zinc-400 bg-white/80 backdrop-blur-sm dark:border-zinc-600 dark:bg-zinc-950/80"
+                  >
+                    <div className="max-w-sm px-6 text-center">
+                      <p className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                        {t('studio.pageDropTitle')}
+                      </p>
+                      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+                        {t('studio.pageDropHint')}
+                      </p>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-                <UploadZone
-                  mainFile={null}
-                  onMainFileSelect={handleMainFileChange}
-                  onMainFileSelectNative={desktopRuntime ? handlePickMainFileNative : undefined}
-                  assets={[]}
-                  onAssetsSelect={() => {}}
-                  onAssetRemove={() => {}}
-                  hideAssets
-                />
+              <div className="flex h-full w-full items-center justify-center">
+                <div className="w-full max-w-md space-y-8">
+                  <div className="text-center space-y-2">
+                    <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                      {t('studio.importProject')}
+                    </h1>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                      {t('studio.uploadPrompt')}
+                    </p>
+                  </div>
+
+                  <UploadZone
+                    mainFile={null}
+                    onMainFileSelect={handleMainFileChange}
+                    onMainFileSelectNative={desktopRuntime ? handlePickMainFileNative : undefined}
+                    assets={[]}
+                    onAssetsSelect={() => {}}
+                    onAssetRemove={() => {}}
+                    hideAssets
+                  />
+                </div>
               </div>
             </motion.div>
           ) : (

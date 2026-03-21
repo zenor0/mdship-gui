@@ -3,13 +3,13 @@ import type { TFunction } from 'i18next';
 import {
   AssetSelectionInput,
   ConvertTarget,
-  DesktopSettings,
   FileAsset,
   ManagedToolName,
   ProjectFile,
   ResourceItem,
   ViewMode,
 } from '../../shared/types';
+import { DesktopConfig, resolveRuntimeMdshipPath } from '../../shared/desktop-settings';
 import {
   assertRuntimeCommandOk,
   buildManagedToolInstallFailureMessage,
@@ -51,7 +51,7 @@ interface PreparedPackRunContext {
 }
 
 interface UseStudioWorkflowOptions {
-  desktopSettings: DesktopSettings;
+  desktopConfig: DesktopConfig;
   t: TFunction;
   showConfirm: (options: {
     title: string;
@@ -369,7 +369,7 @@ const preflightDiagnosticSignature = (diagnostic: PreflightResourceDiagnostic): 
   });
 
 export const useStudioWorkflow = ({
-  desktopSettings,
+  desktopConfig,
   t,
   showConfirm,
 }: UseStudioWorkflowOptions): UseStudioWorkflowResult => {
@@ -402,6 +402,7 @@ export const useStudioWorkflow = ({
   const [lastError, setLastError] = useState<string | null>(null);
   const [runtimeReady, setRuntimeReady] = useState(false);
   const [runtimeMdshipPath, setRuntimeMdshipPath] = useState<string>('');
+  const effectiveMdshipPath = resolveRuntimeMdshipPath(desktopConfig.settings, runtimeMdshipPath);
 
   const [workspaceDir, setWorkspaceDir] = useState<string | null>(null);
   const [packOutDir, setPackOutDir] = useState<string | null>(null);
@@ -541,12 +542,12 @@ export const useStudioWorkflow = ({
     setRuntimeReady(false);
     setRuntimeMdshipPath('');
   }, [
-    desktopSettings.mdshipPath,
-    desktopSettings.cliConfigPath,
-    desktopSettings.cliDebugMode,
-    desktopSettings.cliLogLevel,
-    desktopSettings.toolInstallLocation,
-    desktopSettings.toolInstallCustomRoot,
+    desktopConfig.runtime.mdshipPath,
+    desktopConfig.cli.configPath,
+    desktopConfig.cli.debugMode,
+    desktopConfig.cli.logLevel,
+    desktopConfig.runtime.toolInstallLocation,
+    desktopConfig.runtime.toolInstallCustomRoot,
   ]);
 
   const installManagedDependencies = useCallback(
@@ -583,7 +584,7 @@ export const useStudioWorkflow = ({
       try {
         for (const name of uniqueNames) {
           await installManagedTool({
-            settings: desktopSettings,
+            settings: desktopConfig.settings,
             name,
           });
         }
@@ -608,7 +609,7 @@ export const useStudioWorkflow = ({
       setRuntimeReady(false);
       return true;
     },
-    [desktopSettings, showConfirm, t],
+    [desktopConfig, showConfirm, t],
   );
 
   const ensureRuntimeReady = useCallback(async (): Promise<boolean> => {
@@ -626,8 +627,8 @@ export const useStudioWorkflow = ({
 
     try {
       const { output, data, resolvedMdshipPath } = await runCheck({
-        settings: desktopSettings,
-        mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+        settings: desktopConfig.settings,
+        mdshipPath: effectiveMdshipPath,
         autoResolveBinary: true,
       });
       failedOutput = output;
@@ -690,13 +691,13 @@ export const useStudioWorkflow = ({
         context: 'runtime',
         error,
         output: failedOutput,
-        mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+        mdshipPath: effectiveMdshipPath,
       });
       setLastError(advice.message);
       setStatusMessage(t('studio.status.runtimeFailed'));
       return false;
     }
-  }, [desktopSettings, installManagedDependencies, runtimeMdshipPath, runtimeReady, t]);
+  }, [desktopConfig, effectiveMdshipPath, installManagedDependencies, runtimeReady, t]);
 
   useEffect(() => {
     if (!mainFile) {
@@ -743,8 +744,8 @@ export const useStudioWorkflow = ({
         }
 
         const { output, data, resolvedMdshipPath } = await runProfiles({
-          settings: desktopSettings,
-          mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+          settings: desktopConfig.settings,
+          mdshipPath: effectiveMdshipPath,
           autoResolveBinary: true,
         });
         failedOutput = output;
@@ -784,7 +785,7 @@ export const useStudioWorkflow = ({
           context: 'profiles',
           error,
           output: failedOutput,
-          mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+          mdshipPath: effectiveMdshipPath,
         });
         setLastError(advice.message);
       }
@@ -795,7 +796,7 @@ export const useStudioWorkflow = ({
     return () => {
       active = false;
     };
-  }, [desktopSettings, ensureRuntimeReady, runtimeMdshipPath, t]);
+  }, [desktopConfig, effectiveMdshipPath, ensureRuntimeReady, t]);
 
   useEffect(() => {
     resourcesRef.current = resources;
@@ -956,7 +957,7 @@ export const useStudioWorkflow = ({
       const bibliographySourcePath =
         getNativeFilePath(bibFile) ||
         workspace.bibliographyPath ||
-        desktopSettings.defaultBibliographyPath;
+        desktopConfig.cli.defaultBibliographyPath;
       const resourceMaps = resourceSnapshot.flatMap((resource) => {
         if (!resource.replacementAssetId || resource.ignored) return [];
         const mapped = nextAssetMap.get(resource.replacementAssetId);
@@ -973,7 +974,7 @@ export const useStudioWorkflow = ({
       ]);
 
       const args = buildPackArgs({
-        settings: desktopSettings,
+        settings: desktopConfig.settings,
         inputMarkdownPath: markdownSourcePath,
         outDir: nextPackOutDir,
         reportOut: reportPath,
@@ -990,7 +991,7 @@ export const useStudioWorkflow = ({
         args,
       };
     },
-    [assets, bibFile, desktopSettings, mainFile, mainFileSourcePath, projectName],
+    [assets, bibFile, desktopConfig, mainFile, mainFileSourcePath, projectName],
   );
 
   const preflightAssetsSignature = assets
@@ -1046,8 +1047,8 @@ export const useStudioWorkflow = ({
           if (cancelled || runId !== preflightRunIdRef.current) return;
 
           const { output, resolvedMdshipPath } = await runRuntimeCommand({
-            settings: desktopSettings,
-            mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+            settings: desktopConfig.settings,
+            mdshipPath: effectiveMdshipPath,
             cwd: prepared.packCwd,
             args: prepared.args,
             autoResolveBinary: true,
@@ -1093,7 +1094,7 @@ export const useStudioWorkflow = ({
       }
     };
   }, [
-    desktopSettings,
+    desktopConfig,
     isConverting,
     isPacking,
     mainFile,
@@ -1102,7 +1103,7 @@ export const useStudioWorkflow = ({
     preparePackRunContext,
     preflightRevision,
     readPreflightReport,
-    runtimeMdshipPath,
+    effectiveMdshipPath,
     runtimeReady,
     syncResourcesFromPreflight,
     viewMode,
@@ -1211,8 +1212,8 @@ export const useStudioWorkflow = ({
 
       setStatusMessage(t('studio.status.runningPack'));
       const { output, resolvedMdshipPath } = await runRuntimeCommand({
-        settings: desktopSettings,
-        mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+        settings: desktopConfig.settings,
+        mdshipPath: effectiveMdshipPath,
         cwd: prepared.packCwd,
         args: prepared.args,
         autoResolveBinary: true,
@@ -1264,7 +1265,7 @@ export const useStudioWorkflow = ({
         context: 'pack',
         error,
         output: failedOutput,
-        mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+        mdshipPath: effectiveMdshipPath,
       });
       setLastError(advice.message);
       setStatusMessage(t('studio.status.packFailed'));
@@ -1272,13 +1273,13 @@ export const useStudioWorkflow = ({
       setIsPacking(false);
     }
   }, [
-    desktopSettings,
+    desktopConfig,
     ensureRuntimeReady,
     mainFile,
     preparePackRunContext,
     readPreflightReport,
     refreshWorkspaceFiles,
-    runtimeMdshipPath,
+    effectiveMdshipPath,
     simulateSlow,
     syncResourcesFromPreflight,
     t,
@@ -1389,7 +1390,7 @@ export const useStudioWorkflow = ({
         const exportedFolderPath = await exportWorkspaceDirectory(
           packOutDir,
           suggestedFolderName,
-          exportWithDialog ? undefined : desktopSettings.workspacePath,
+          exportWithDialog ? undefined : desktopConfig.storage.workspacePath,
         );
         if (!exportedFolderPath) {
           setStatusMessage(t('studio.status.exportCancelled'));
@@ -1414,7 +1415,7 @@ export const useStudioWorkflow = ({
       const convertCwd = packOutDir;
       const convertInputPath = resolveCommandInputPath(convertCwd, packedDocumentPath);
       const args = buildConvertArgs({
-        settings: desktopSettings,
+        settings: desktopConfig.settings,
         inputPath: convertInputPath,
         format: convertTarget,
         profile: selectedProfile || undefined,
@@ -1424,8 +1425,8 @@ export const useStudioWorkflow = ({
       });
 
       const { output, resolvedMdshipPath } = await runRuntimeCommand({
-        settings: desktopSettings,
-        mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+        settings: desktopConfig.settings,
+        mdshipPath: effectiveMdshipPath,
         cwd: convertCwd,
         args,
         autoResolveBinary: true,
@@ -1455,7 +1456,7 @@ export const useStudioWorkflow = ({
       const exportedFilePath = await exportWorkspaceFile(
         outputPath,
         safeOutputName,
-        exportWithDialog ? undefined : desktopSettings.workspacePath,
+        exportWithDialog ? undefined : desktopConfig.storage.workspacePath,
       );
       if (!exportedFilePath) {
         setStatusMessage(t('studio.status.exportCancelled'));
@@ -1471,7 +1472,7 @@ export const useStudioWorkflow = ({
           context: 'convert',
           error,
           output: failedOutput,
-          mdshipPath: runtimeMdshipPath || desktopSettings.mdshipPath,
+          mdshipPath: effectiveMdshipPath,
         });
         setLastError(advice.message);
         setStatusMessage(t('studio.status.convertFailed'));
@@ -1485,14 +1486,14 @@ export const useStudioWorkflow = ({
     }
   }, [
     convertTarget,
-    desktopSettings,
+    desktopConfig,
     ensureRuntimeReady,
     outputFileName,
     packOutDir,
     packedDocumentPath,
     projectName,
     refreshWorkspaceFiles,
-    runtimeMdshipPath,
+    effectiveMdshipPath,
     selectedProfile,
     exportWithDialog,
     simulateSlow,

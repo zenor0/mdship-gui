@@ -1,21 +1,23 @@
 import { DesktopSettings } from '../../shared/types';
+import { getGlobalCliConfig } from '../../shared/desktop-settings';
 
 type GlobalCliSettings = Pick<DesktopSettings, 'cliConfigPath' | 'cliDebugMode' | 'cliLogLevel'>;
 
 export const buildGlobalArgs = (settings: GlobalCliSettings): string[] => {
+  const cliConfig = getGlobalCliConfig(settings);
   const args: string[] = [];
-  const configPath = settings.cliConfigPath.trim();
+  const configPath = cliConfig.configPath;
   if (configPath) {
     args.push('--config', configPath);
   }
 
-  if (settings.cliDebugMode) {
+  if (cliConfig.debugMode) {
     args.push('--debug');
     return args;
   }
 
-  if (settings.cliLogLevel !== 'info') {
-    args.push('--log-level', settings.cliLogLevel);
+  if (cliConfig.logLevel !== 'info') {
+    args.push('--log-level', cliConfig.logLevel);
   }
 
   return args;

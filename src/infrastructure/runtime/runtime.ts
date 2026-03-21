@@ -1,4 +1,5 @@
 import { DesktopSettings, ManagedToolInstallLocation, ManagedToolName } from '../../shared/types';
+import { getManagedToolRuntimeConfig, getRuntimeConfig } from '../../shared/desktop-settings';
 import { buildGlobalArgs } from './global-args';
 import {
   detectRuntimeBinariesWithConfig,
@@ -189,10 +190,7 @@ export interface ManagedToolRuntimeConfig {
 
 const toManagedToolRuntimeConfig = (
   settings: Pick<DesktopSettings, 'toolInstallLocation' | 'toolInstallCustomRoot'>,
-): ManagedToolRuntimeConfig => ({
-  installLocation: settings.toolInstallLocation,
-  customRoot: settings.toolInstallCustomRoot.trim() || undefined,
-});
+): ManagedToolRuntimeConfig => getManagedToolRuntimeConfig(settings);
 
 const collectBinaryCandidates = async (
   preferredPath?: string,
@@ -323,11 +321,16 @@ export const runRuntimeCommand = async ({
     throw new Error('runRuntimeCommand is only available in Tauri runtime.');
   }
 
+  const runtimeConfig = getRuntimeConfig(settings);
   const preferredPath =
-    normalizeCandidate(mdshipPath) || normalizeCandidate(settings.mdshipPath) || undefined;
-  const managedToolConfig = toManagedToolRuntimeConfig(settings);
+    normalizeCandidate(mdshipPath) || normalizeCandidate(runtimeConfig.mdshipPath) || undefined;
+  const managedToolConfig = runtimeConfig.managedToolConfig;
   const resolvedMdshipPath = autoResolveBinary
-    ? await resolveBinaryPath(preferredPath, settings.enableRuntimeCommandLogs, managedToolConfig)
+    ? await resolveBinaryPath(
+        preferredPath,
+        runtimeConfig.enableRuntimeCommandLogs,
+        managedToolConfig,
+      )
     : preferredPath || 'mdship';
 
   const globalArgs = buildGlobalArgs(settings);
@@ -337,9 +340,9 @@ export const runRuntimeCommand = async ({
     mdshipPath: resolvedMdshipPath,
     args: finalArgs,
     cwd,
-    debugLogs: settings.enableRuntimeCommandLogs,
-    toolInstallLocation: settings.toolInstallLocation,
-    toolInstallCustomRoot: settings.toolInstallCustomRoot,
+    debugLogs: runtimeConfig.enableRuntimeCommandLogs,
+    toolInstallLocation: runtimeConfig.toolInstallLocation,
+    toolInstallCustomRoot: runtimeConfig.toolInstallCustomRoot,
   });
 
   if (!output.ok) {

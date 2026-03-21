@@ -205,6 +205,8 @@ const en: ResourceLanguage = {
     studio: {
       importProject: 'Import Project',
       uploadPrompt: 'Upload your markdown entry file to begin.',
+      pageDropTitle: 'Drop anywhere to upload',
+      pageDropHint: 'Release to import your markdown entry file.',
       untitledProject: 'Untitled Project',
       defaultOutputFileName: 'output.pdf',
       sourcePreview: 'Source Preview',

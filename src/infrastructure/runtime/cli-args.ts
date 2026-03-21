@@ -1,4 +1,5 @@
 import { DesktopSettings } from '../../shared/types';
+import { getConvertCliConfig, getPackCliConfig } from '../../shared/desktop-settings';
 
 type PackCliSettings = Pick<
   DesktopSettings,
@@ -76,16 +77,17 @@ export const buildPackArgs = ({
   resourcePaths = [],
   resourceMaps = [],
 }: BuildPackArgsOptions): string[] => {
+  const packConfig = getPackCliConfig(settings);
   const args: string[] = ['pack', inputMarkdownPath, '--out-dir', outDir, '--preflight'];
 
-  if (settings.cliPackStrict) {
+  if (packConfig.packStrict) {
     args.push('--strict');
   }
 
   args.push(
     '--parent-depth',
-    String(Math.max(0, settings.cliPackParentDepth)),
-    `--allow-missing=${settings.cliPackAllowMissing ? 'true' : 'false'}`,
+    String(Math.max(0, packConfig.packParentDepth)),
+    `--allow-missing=${packConfig.packAllowMissing ? 'true' : 'false'}`,
     '--report-out',
     reportOut,
   );
@@ -100,8 +102,8 @@ export const buildPackArgs = ({
     args.push('--resource-map', `${from}=${to}`);
   }
 
-  pushOptionalPathFlag(args, '--pandoc', settings.pandocPath);
-  pushOptionalPathFlag(args, '--mermaid-mmdc', settings.mermaidPath);
+  pushOptionalPathFlag(args, '--pandoc', packConfig.pandocPath);
+  pushOptionalPathFlag(args, '--mermaid-mmdc', packConfig.mermaidPath);
 
   return args;
 };
@@ -115,6 +117,7 @@ export const buildConvertArgs = ({
   typOutputPath,
   resourcePaths = [],
 }: BuildConvertArgsOptions): string[] => {
+  const convertConfig = getConvertCliConfig(settings);
   const args: string[] = ['convert', '--input', inputPath];
 
   if (format === 'pdf') {
@@ -140,18 +143,18 @@ export const buildConvertArgs = ({
 
   pushUniquePairFlags(args, '--resource-path', resourcePaths);
 
-  if (format === 'pdf' && settings.cliKeepIntermediateTypst) {
+  if (format === 'pdf' && convertConfig.keepIntermediateTypst) {
     args.push('--typst-compile-keep');
   }
 
-  pushOptionalPathFlag(args, '--pandoc', settings.pandocPath);
+  pushOptionalPathFlag(args, '--pandoc', convertConfig.pandocPath);
   if (format === 'pdf') {
-    pushOptionalPathFlag(args, '--typst', settings.typstPath);
+    pushOptionalPathFlag(args, '--typst', convertConfig.typstPath);
   }
-  pushOptionalPathFlag(args, '--mermaid-mmdc', settings.mermaidPath);
-  pushOptionalPathFlag(args, '--pipeline', settings.cliConvertPipeline);
+  pushOptionalPathFlag(args, '--mermaid-mmdc', convertConfig.mermaidPath);
+  pushOptionalPathFlag(args, '--pipeline', convertConfig.convertPipeline);
 
-  const extraPandocArgs = resolveTemplateExtraArgs(settings.defaultTemplatePath);
+  const extraPandocArgs = resolveTemplateExtraArgs(convertConfig.defaultTemplatePath);
   if (extraPandocArgs.length > 0) {
     args.push('--', ...extraPandocArgs);
   }

@@ -198,6 +198,8 @@ const zh: ResourceLanguage = {
     studio: {
       importProject: '导入项目',
       uploadPrompt: '上传 Markdown 入口文件开始处理。',
+      pageDropTitle: '拖到页面任意位置即可上传',
+      pageDropHint: '松开以上传 Markdown 入口文件。',
       untitledProject: '未命名项目',
       defaultOutputFileName: 'output.pdf',
       sourcePreview: '源码预览',

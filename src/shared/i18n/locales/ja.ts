@@ -204,6 +204,8 @@ const ja: ResourceLanguage = {
     studio: {
       importProject: 'プロジェクトを読み込む',
       uploadPrompt: '開始するには Markdown のエントリーファイルをアップロードしてください。',
+      pageDropTitle: 'ページ上のどこにでもドロップしてアップロード',
+      pageDropHint: 'ドロップすると Markdown のエントリーファイルを読み込みます。',
       untitledProject: '無題のプロジェクト',
       defaultOutputFileName: 'output.pdf',
       sourcePreview: 'ソースプレビュー',

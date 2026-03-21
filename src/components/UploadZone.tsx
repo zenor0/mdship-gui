@@ -7,6 +7,7 @@ import { cn } from '../lib/utils';
 import { Badge } from './ui/badge';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from './ui/empty';
 import { ScrollArea } from './ui/scroll-area';
+import { findMarkdownFile, getDraggedFiles, hasDraggedFiles, isMarkdownFile } from './upload-files';
 
 interface UploadZoneProps {
   onMainFileSelect: (file: File) => void;
@@ -74,11 +75,6 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           : undefined,
     }));
 
-  const getDroppedFiles = (event: React.DragEvent<HTMLElement>): File[] =>
-    Array.from(event.dataTransfer.files || []);
-
-  const isMarkdownFile = (file: File): boolean => /\.(md|markdown)$/i.test(file.name);
-
   const handleMainChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       onMainFileSelect(e.target.files[0]);
@@ -98,8 +94,8 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   };
 
   const handleMainDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (disabled || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (disabled) return;
     event.dataTransfer.dropEffect = 'copy';
     setIsMainDragging(true);
   };
@@ -111,20 +107,19 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   };
 
   const handleMainDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (disabled || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (disabled) return;
     setIsMainDragging(false);
 
-    const droppedFiles = getDroppedFiles(event);
-    const markdownFile = droppedFiles.find(isMarkdownFile);
+    const markdownFile = findMarkdownFile(getDraggedFiles(event.dataTransfer));
     if (markdownFile) {
       onMainFileSelect(markdownFile);
     }
   };
 
   const handleAssetDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (disabled || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (disabled) return;
     event.dataTransfer.dropEffect = 'copy';
     setIsAssetDragging(true);
   };
@@ -136,11 +131,13 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   };
 
   const handleAssetDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (disabled || !hasDraggedFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (disabled) return;
     setIsAssetDragging(false);
 
-    const droppedFiles = getDroppedFiles(event).filter((file) => !isMarkdownFile(file));
+    const droppedFiles = getDraggedFiles(event.dataTransfer).filter(
+      (file) => !isMarkdownFile(file),
+    );
     if (droppedFiles.length > 0) {
       onAssetsSelect(mapFiles(droppedFiles, 'file'));
     }
