@@ -1,33 +1,7 @@
 import { DesktopSettings, ProjectFile } from '../types';
+import { createDefaultDesktopSettings } from '../settings-schema';
 
-export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
-  theme: 'system',
-  language: 'system',
-  enableDebugPanel: false,
-  enableRuntimeCommandLogs: false,
-  workspacePath: '~/Documents/MDShip/Workspace',
-  keepHistory: true,
-  historyRetentionCount: 10,
-  storageLimitGB: 5,
-  mdshipPath: '',
-  latexPath: '',
-  typstPath: '',
-  mermaidPath: '',
-  pandocPath: '',
-  toolInstallLocation: 'appData',
-  toolInstallCustomRoot: '',
-  enableGpuAcceleration: true,
-  cliConfigPath: '',
-  cliLogLevel: 'info',
-  cliDebugMode: false,
-  cliPackStrict: true,
-  cliPackParentDepth: 2,
-  cliPackAllowMissing: true,
-  cliConvertPipeline: '',
-  cliKeepIntermediateTypst: true,
-  defaultBibliographyPath: '',
-  defaultTemplatePath: '',
-};
+export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = createDefaultDesktopSettings();
 
 export const MOCK_MD_CONTENT = `
 # Project Alpha Documentation

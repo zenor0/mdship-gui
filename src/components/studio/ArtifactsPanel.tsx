@@ -5,6 +5,7 @@ import { FileExplorer } from '../FileExplorer';
 import { ProjectFile } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty';
+import { cn } from '../../lib/utils';
 
 interface ArtifactsPanelProps {
   projectFiles: ProjectFile[];
@@ -12,6 +13,7 @@ interface ArtifactsPanelProps {
   workspaceDir: string | null;
   setSelectedResultFile: (file: ProjectFile | null) => void;
   showLoading: boolean;
+  isActive: boolean;
 }
 
 export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
@@ -20,12 +22,17 @@ export const ArtifactsPanel: React.FC<ArtifactsPanelProps> = ({
   workspaceDir,
   setSelectedResultFile,
   showLoading,
+  isActive,
 }) => {
   const { t } = useTranslation();
 
   return (
     <div
-      className="absolute inset-0 w-full h-full bg-zinc-50/50 dark:bg-zinc-900 text-zinc-900 dark:text-white flex flex-col overflow-hidden"
+      className={cn(
+        'absolute inset-0 flex h-full w-full flex-col overflow-hidden bg-zinc-50/50 text-zinc-900 dark:bg-zinc-900 dark:text-white',
+        isActive ? 'pointer-events-auto' : 'pointer-events-none',
+      )}
+      aria-hidden={!isActive}
       style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
     >
       <motion.div

@@ -1,5 +1,5 @@
 import React from 'react';
-import { FolderOpen, RefreshCcw } from 'lucide-react';
+import { Cpu, FolderOpen, RefreshCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   ManagedRuntimeTool,
@@ -7,21 +7,33 @@ import {
   formatManagedToolInstallProgressLine,
 } from '../../../infrastructure/runtime';
 import {
+  getDesktopSettingAnchorId,
+  getDesktopSettingSchema,
+  getSettingsSectionSchema,
+} from '../../../shared/settings-schema';
+import {
+  DesktopSettings,
   ManagedToolInstallLocation,
   ManagedToolName,
-  DesktopSettings,
 } from '../../../shared/types';
 import { Button } from '../../Button';
 import { Badge } from '../../ui/badge';
-import { Input } from '../../ui/input';
 import { Progress } from '../../ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
-import { Separator } from '../../ui/separator';
-import { SettingsChangeHandler, RuntimePathSettingKey } from '../types';
+import {
+  SettingsActions,
+  SettingsField,
+  SettingsList,
+  SettingsPage,
+  SettingsPathField,
+  SettingsSection,
+} from '../SettingsLayout';
 import { buildOrderedManagedTools, toManagedToolName } from '../runtime-tools';
+import { RuntimePathSettingKey, SettingsChangeHandler } from '../types';
 
 interface SettingsRuntimeTabProps {
   settings: DesktopSettings;
+  highlightedSettingKey?: keyof DesktopSettings | null;
   managedTools: ManagedRuntimeTool[];
   isScanning: string | null;
   isScanningAll: boolean;
@@ -31,6 +43,7 @@ interface SettingsRuntimeTabProps {
   onChange: SettingsChangeHandler;
   onScanAll: () => Promise<void>;
   onRefreshManagedTools: () => Promise<void>;
+  onInstallManagedToolsFlow: (toolNames: ManagedToolName[]) => Promise<boolean>;
   onPickRuntimePath: (valueKey: RuntimePathSettingKey) => Promise<void>;
   onScanPath: (valueKey: RuntimePathSettingKey) => Promise<void>;
   onPickToolInstallRoot: () => Promise<void>;
@@ -52,6 +65,7 @@ const getProgressPercent = (progress?: ManagedToolInstallProgress | null): numbe
 
 export const SettingsRuntimeTab: React.FC<SettingsRuntimeTabProps> = ({
   settings,
+  highlightedSettingKey = null,
   managedTools,
   isScanning,
   isScanningAll,
@@ -61,11 +75,23 @@ export const SettingsRuntimeTab: React.FC<SettingsRuntimeTabProps> = ({
   onChange,
   onScanAll,
   onRefreshManagedTools,
+  onInstallManagedToolsFlow,
   onPickRuntimePath,
   onScanPath,
   onPickToolInstallRoot,
 }) => {
   const { t } = useTranslation();
+  const environmentSection = getSettingsSectionSchema('runtime.environment');
+  const managedToolsSection = getSettingsSectionSchema('runtime.managedTools');
+  const installLocationField = getDesktopSettingSchema('toolInstallLocation');
+  const customRootField = getDesktopSettingSchema('toolInstallCustomRoot');
+  const mdshipField = getDesktopSettingSchema('mdshipPath');
+  const latexField = getDesktopSettingSchema('latexPath');
+  const typstField = getDesktopSettingSchema('typstPath');
+  const pandocField = getDesktopSettingSchema('pandocPath');
+  const mermaidField = getDesktopSettingSchema('mermaidPath');
+  const isHighlighted = (key: keyof DesktopSettings): boolean => highlightedSettingKey === key;
+  const isCustomInstallRoot = settings.toolInstallLocation === 'custom';
 
   const getManagedToolLabel = (name: ManagedToolName): string => {
     if (name === 'mdship') return t('settings.runtime.mdship');
@@ -75,64 +101,59 @@ export const SettingsRuntimeTab: React.FC<SettingsRuntimeTabProps> = ({
 
   const orderedManagedTools = buildOrderedManagedTools(managedTools);
 
-  const PathConfig = ({ label, valueKey }: { label: string; valueKey: RuntimePathSettingKey }) => (
-    <div className="space-y-2">
-      <div className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-        {label}
-      </div>
-      <div className="flex gap-2">
-        <Input
-          type="text"
-          value={settings[valueKey] as string}
-          onChange={(event) => onChange(valueKey, event.target.value)}
-          className="flex-1 bg-zinc-50 font-mono dark:bg-zinc-800"
-        />
-        <Button
-          variant="secondary"
-          size="sm"
-          className="px-3"
-          title={t('settings.actions.browse')}
-          onClick={() => void onPickRuntimePath(valueKey)}
-        >
-          <FolderOpen className="w-4 h-4" />
-        </Button>
+  const renderPathActions = (valueKey: RuntimePathSettingKey, enableAutoDetect = true) => (
+    <SettingsActions className="gap-2">
+      <Button
+        variant="secondary"
+        size="sm"
+        title={t('settings.actions.browse')}
+        onClick={() => void onPickRuntimePath(valueKey)}
+      >
+        <FolderOpen className="mr-2 h-4 w-4" />
+        {t('settings.actions.browse')}
+      </Button>
+      {enableAutoDetect ? (
         <Button
           variant="outline"
           size="sm"
-          className="px-3"
           title={t('settings.actions.autoDetect')}
           onClick={() => void onScanPath(valueKey)}
           isLoading={isScanning === valueKey}
         >
-          <RefreshCcw className="w-4 h-4" />
+          <RefreshCcw className="mr-2 h-4 w-4" />
+          {t('settings.actions.autoDetect')}
         </Button>
-      </div>
-    </div>
+      ) : null}
+    </SettingsActions>
   );
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 pb-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">
-          {t('settings.runtime.environment')}
-        </h3>
-        <Button size="sm" onClick={() => void onScanAll()} isLoading={isScanningAll}>
-          <RefreshCcw className="mr-2 w-3 h-3" /> {t('settings.runtime.autoDetectAll')}
-        </Button>
-      </div>
-
-      <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="space-y-2">
-          <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            {t('settings.runtime.installLocation')}
-          </label>
+    <SettingsPage>
+      <SettingsSection
+        title={environmentSection.titleKey ? t(environmentSection.titleKey) : undefined}
+        icon={Cpu}
+        action={
+          <Button size="sm" onClick={() => void onScanAll()} isLoading={isScanningAll}>
+            <RefreshCcw className="mr-2 h-3 w-3" />
+            {t('settings.runtime.autoDetectAll')}
+          </Button>
+        }
+      >
+        <SettingsField
+          id={getDesktopSettingAnchorId('toolInstallLocation')}
+          label={t(installLocationField.labelKey)}
+          description={
+            installLocationField.descriptionKey ? t(installLocationField.descriptionKey) : undefined
+          }
+          highlighted={isHighlighted('toolInstallLocation')}
+        >
           <Select
             value={settings.toolInstallLocation}
             onValueChange={(value) =>
               onChange('toolInstallLocation', value as ManagedToolInstallLocation)
             }
           >
-            <SelectTrigger>
+            <SelectTrigger className="bg-zinc-50 dark:bg-zinc-900">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -147,60 +168,100 @@ export const SettingsRuntimeTab: React.FC<SettingsRuntimeTabProps> = ({
               </SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {t('settings.runtime.installLocationHint')}
-          </p>
+        </SettingsField>
+
+        <SettingsPathField
+          id={getDesktopSettingAnchorId('toolInstallCustomRoot')}
+          label={t(customRootField.labelKey)}
+          description={
+            customRootField.descriptionKey ? t(customRootField.descriptionKey) : undefined
+          }
+          value={settings.toolInstallCustomRoot}
+          highlighted={isHighlighted('toolInstallCustomRoot')}
+          onValueChange={(value) => onChange('toolInstallCustomRoot', value)}
+          placeholder={t('settings.runtime.customInstallRootPlaceholder')}
+          disabled={!isCustomInstallRoot}
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              title={t('settings.actions.browse')}
+              disabled={!isCustomInstallRoot}
+              onClick={() => void onPickToolInstallRoot()}
+            >
+              <FolderOpen className="mr-2 h-4 w-4" />
+              {t('settings.actions.browse')}
+            </Button>
+          }
+        />
+
+        <div className="space-y-4 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+          <SettingsPathField
+            id={getDesktopSettingAnchorId('mdshipPath')}
+            label={t(mdshipField.labelKey)}
+            description={mdshipField.descriptionKey ? t(mdshipField.descriptionKey) : undefined}
+            value={settings.mdshipPath}
+            highlighted={isHighlighted('mdshipPath')}
+            onValueChange={(value) => onChange('mdshipPath', value)}
+            actions={renderPathActions('mdshipPath')}
+          />
+          <SettingsPathField
+            id={getDesktopSettingAnchorId('latexPath')}
+            label={t(latexField.labelKey)}
+            description={latexField.descriptionKey ? t(latexField.descriptionKey) : undefined}
+            value={settings.latexPath}
+            highlighted={isHighlighted('latexPath')}
+            onValueChange={(value) => onChange('latexPath', value)}
+            actions={renderPathActions('latexPath', false)}
+          />
+          <SettingsPathField
+            id={getDesktopSettingAnchorId('typstPath')}
+            label={t(typstField.labelKey)}
+            description={typstField.descriptionKey ? t(typstField.descriptionKey) : undefined}
+            value={settings.typstPath}
+            highlighted={isHighlighted('typstPath')}
+            onValueChange={(value) => onChange('typstPath', value)}
+            actions={renderPathActions('typstPath')}
+          />
+          <SettingsPathField
+            id={getDesktopSettingAnchorId('pandocPath')}
+            label={t(pandocField.labelKey)}
+            description={pandocField.descriptionKey ? t(pandocField.descriptionKey) : undefined}
+            value={settings.pandocPath}
+            highlighted={isHighlighted('pandocPath')}
+            onValueChange={(value) => onChange('pandocPath', value)}
+            actions={renderPathActions('pandocPath')}
+          />
+          <SettingsPathField
+            id={getDesktopSettingAnchorId('mermaidPath')}
+            label={t(mermaidField.labelKey)}
+            description={mermaidField.descriptionKey ? t(mermaidField.descriptionKey) : undefined}
+            value={settings.mermaidPath}
+            highlighted={isHighlighted('mermaidPath')}
+            onValueChange={(value) => onChange('mermaidPath', value)}
+            actions={renderPathActions('mermaidPath')}
+          />
         </div>
+      </SettingsSection>
 
-        {settings.toolInstallLocation === 'custom' ? (
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              {t('settings.runtime.customInstallRoot')}
-            </label>
-            <div className="flex gap-2">
-              <Input
-                type="text"
-                value={settings.toolInstallCustomRoot}
-                onChange={(event) => onChange('toolInstallCustomRoot', event.target.value)}
-                placeholder={t('settings.runtime.customInstallRootPlaceholder')}
-                className="flex-1 bg-zinc-50 font-mono dark:bg-zinc-800"
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                className="px-3"
-                title={t('settings.actions.browse')}
-                onClick={() => void onPickToolInstallRoot()}
-              >
-                <FolderOpen className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center justify-between">
-          <div>
-            <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              {t('settings.runtime.managedToolsTitle')}
-            </h4>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t('settings.runtime.managedToolsDescription')}
-            </p>
-          </div>
+      <SettingsSection
+        title={managedToolsSection.titleKey ? t(managedToolsSection.titleKey) : undefined}
+        description={
+          managedToolsSection.descriptionKey ? t(managedToolsSection.descriptionKey) : undefined
+        }
+        action={
           <Button
             variant="outline"
             size="sm"
             onClick={() => void onRefreshManagedTools()}
             isLoading={isRefreshingManagedTools}
           >
-            <RefreshCcw className="mr-2 w-3 h-3" />
+            <RefreshCcw className="mr-2 h-3 w-3" />
             {t('settings.runtime.refreshManagedTools')}
           </Button>
-        </div>
-
-        <div className="space-y-3">
+        }
+      >
+        <SettingsList>
           {orderedManagedTools.map((tool) => {
             const toolName = toManagedToolName(tool.name) || 'mdship';
             const isInstalling = installingToolNames.includes(tool.name);
@@ -208,14 +269,11 @@ export const SettingsRuntimeTab: React.FC<SettingsRuntimeTabProps> = ({
             const progressPercent = getProgressPercent(progress);
 
             return (
-              <div
-                key={tool.name}
-                className="rounded-lg border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950/60"
-              >
+              <div key={tool.name} className="py-4 first:pt-0 last:pb-0">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      <span className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
                         {getManagedToolLabel(toolName)}
                       </span>
                       <Badge variant={tool.installed ? 'success' : 'warning'}>
@@ -274,17 +332,8 @@ export const SettingsRuntimeTab: React.FC<SettingsRuntimeTabProps> = ({
               </div>
             );
           })}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <PathConfig label={t('settings.runtime.mdship')} valueKey="mdshipPath" />
-        <Separator className="my-4" />
-        <PathConfig label={t('settings.runtime.latex')} valueKey="latexPath" />
-        <PathConfig label={t('settings.runtime.typst')} valueKey="typstPath" />
-        <PathConfig label={t('settings.runtime.pandoc')} valueKey="pandocPath" />
-        <PathConfig label={t('settings.runtime.mermaid')} valueKey="mermaidPath" />
-      </div>
-    </div>
+        </SettingsList>
+      </SettingsSection>
+    </SettingsPage>
   );
 };

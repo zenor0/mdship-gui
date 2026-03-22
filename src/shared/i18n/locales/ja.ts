@@ -38,6 +38,11 @@ const ja: ResourceLanguage = {
     },
     settings: {
       title: '設定',
+      search: {
+        placeholder: '設定を検索',
+        noResults: '一致する設定項目が見つかりません。',
+        jumpTo: 'この設定へ移動',
+      },
       actions: {
         browse: '参照',
         autoDetect: '自動検出',
@@ -53,6 +58,10 @@ const ja: ResourceLanguage = {
         workspaceTitle: 'ワークスペース',
         workspaceDescription: '生成成果物の保存先です。',
         historyRetention: '履歴保持',
+        historyRetentionDescription:
+          '最近のワークスペース成果物を保持し、すばやく再確認できるようにします。',
+        historyRetentionCount: '保持件数',
+        historyRetentionCountDescription: 'ローカル履歴に残しておく最新ビルド件数を選択します。',
         historyOptions: {
           last5: '直近 5 ビルド',
           last10: '直近 10 ビルド',
@@ -67,7 +76,10 @@ const ja: ResourceLanguage = {
       },
       general: {
         appearance: '外観',
+        theme: 'テーマ',
+        themeDescription: 'アプリ全体の配色をライト、ダーク、またはシステム追従から選びます。',
         language: '言語',
+        languageDescription: 'デスクトップアプリ全体で使う表示言語を選択します。',
         developerOptions: '開発者オプション',
         developerDescription: '診断用の内部ツールを有効化します。',
         debugPanel: 'デバッグパネル',
@@ -113,10 +125,19 @@ const ja: ResourceLanguage = {
         environment: '環境',
         autoDetectAll: 'すべて自動検出',
         mdship: 'MDShip ランタイム（必須）',
+        mdshipDescription:
+          '優先して使う mdship 実行ファイルのパスです。空欄なら自動検出または管理ツールにフォールバックします。',
         latex: 'LaTeX',
+        latexDescription:
+          '必要なワークフローで参照するローカル LaTeX ツールチェーンの任意パスです。',
         typst: 'Typst バイナリ',
+        typstDescription:
+          '優先して使う Typst 実行ファイルのパスです。見つからない場合は管理ツールにフォールバックします。',
         pandoc: 'Pandoc バイナリ',
+        pandocDescription:
+          '優先して使う Pandoc 実行ファイルのパスです。見つからない場合は管理ツールにフォールバックします。',
         mermaid: 'Mermaid CLI',
+        mermaidDescription: '図表レンダリングに使う Mermaid CLI 実行ファイルのパスです。',
         installLocation: '管理ツールの配置先',
         installLocationHint:
           '自動ダウンロードしたツールをここに保存し、ランタイムのフォールバックとして使います。',
@@ -126,6 +147,8 @@ const ja: ResourceLanguage = {
           custom: 'カスタムディレクトリ',
         },
         customInstallRoot: 'カスタムツールディレクトリ',
+        customInstallRootDescription:
+          '管理ツールの配置先をカスタムディレクトリにした場合のみ使われます。',
         customInstallRootPlaceholder: '/path/to/mdship-tools',
         customInstallRootRequired: '先にカスタムツールディレクトリを指定してください。',
         managedToolsTitle: '管理ツール',
@@ -168,18 +191,28 @@ const ja: ResourceLanguage = {
         configPathPlaceholder: '/path/to/mdship.yaml',
         configPathHint: '`--config` に対応。空欄なら自動設定を使用。',
         logLevel: 'ログレベル',
+        logLevelDescription: 'デバッグモードを使わない場合に CLI が既定で使用する出力レベルです。',
         debugMode: 'デバッグログ',
         debugModeHint: '`--debug` を有効化（ログレベル指定より優先）。',
         packOptionsTitle: 'Pack 既定値',
         packStrict: 'Strict モードを有効化',
+        packStrictDescription:
+          '必要なリソース検証やチェックに失敗した場合、pack をその場で停止します。',
         packParentDepth: '親ディレクトリ探索深度',
+        packParentDepthDescription:
+          'pack 中に共有リソースを探すため親ディレクトリを何階層まで遡るかを設定します。',
         packAllowMissing: 'ローカル欠損リソースを許容',
+        packAllowMissingDescription: '一部のローカルリソースを解決できなくても pack を続行します。',
         convertOptionsTitle: 'Convert 既定値',
         convertPipeline: 'パイプライン上書き',
         convertPipelineHint: '`--pipeline` に対応。例: `mermaid,pandoc:typst,typst-compile`。',
         keepTypstIntermediate: '中間 Typst を保持',
+        keepTypstIntermediateDescription:
+          'convert 完了後も生成された Typst 中間ファイルを保持します。',
         defaultBibliographyPlaceholder: '例: references.bib',
+        defaultBibliographyDescription: 'CLI ワークフローで既定参照として使う文献ファイルです。',
         defaultTemplatePlaceholder: '例: template.tex',
+        defaultTemplateDescription: 'CLI 変換時の既定テンプレートとして使うファイルです。',
         logLevels: {
           debug: 'debug',
           info: 'info',

@@ -1,6 +1,7 @@
+import type React from 'react';
 import { DesktopSettings } from '../../shared/types';
 
-export type SettingsTab = 'general' | 'storage' | 'runtime' | 'cli' | 'about';
+export type { SettingsTab } from '../../shared/settings-schema';
 
 export type RuntimePathSettingKey =
   | 'mdshipPath'
@@ -10,3 +11,19 @@ export type RuntimePathSettingKey =
   | 'mermaidPath';
 
 export type SettingsChangeHandler = (key: keyof DesktopSettings, value: unknown) => void;
+
+export interface SettingsSearchResultItem {
+  key: keyof DesktopSettings;
+  label: string;
+  description: string;
+  sectionTitle: string;
+}
+
+export interface SettingsSidebarProps {
+  searchQuery: string;
+  onSearchQueryChange: (value: string) => void;
+  onSearchKeyDown: React.KeyboardEventHandler<HTMLInputElement>;
+  isSearchOpen: boolean;
+  searchResults: SettingsSearchResultItem[];
+  onSelectSearchResult: (key: keyof DesktopSettings) => void;
+}

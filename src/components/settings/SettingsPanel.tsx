@@ -12,6 +12,12 @@ import {
   getManagedToolRuntimeConfig,
   normalizeDesktopSettings,
 } from '../../shared/desktop-settings';
+import {
+  createDesktopSettingsSearchIndex,
+  DesktopSettingsSearchEntry,
+  DesktopSettingsTab,
+  getSettingsTabSchema,
+} from '../../shared/settings-schema';
 import { DesktopSettings, ManagedToolName } from '../../shared/types';
 import {
   assertRuntimeCommandOk,
@@ -45,7 +51,7 @@ import { SettingsCliTab } from './tabs/SettingsCliTab';
 import { SettingsGeneralTab } from './tabs/SettingsGeneralTab';
 import { SettingsRuntimeTab } from './tabs/SettingsRuntimeTab';
 import { SettingsStorageTab } from './tabs/SettingsStorageTab';
-import { RuntimePathSettingKey, SettingsTab } from './types';
+import { RuntimePathSettingKey, SettingsSearchResultItem, SettingsTab } from './types';
 import { toManagedToolName } from './runtime-tools';
 
 interface SettingsPanelProps {
@@ -62,6 +68,84 @@ const MANAGED_TOOL_PATH_KEYS: Record<ManagedToolName, keyof DesktopSettings> = {
   typst: 'typstPath',
 };
 
+interface ResolvedSettingsSearchEntry extends DesktopSettingsSearchEntry {
+  label: string;
+  description: string;
+  tabLabel: string;
+  sectionTitle: string;
+  haystack: string;
+  labelNormalized: string;
+  descriptionNormalized: string;
+  tabNormalized: string;
+  sectionNormalized: string;
+  keyNormalized: string;
+  searchTermValues: string[];
+}
+
+interface PendingSettingsNavigation {
+  tab: DesktopSettingsTab;
+  anchorId: string;
+}
+
+const normalizeSearchText = (value: string): string =>
+  value.trim().toLowerCase().replace(/\s+/g, ' ');
+
+const createSearchHaystack = (parts: Array<string | undefined>): string =>
+  normalizeSearchText(parts.filter(Boolean).join(' '));
+
+const getSearchScore = (entry: ResolvedSettingsSearchEntry, query: string): number => {
+  if (!query) {
+    return 0;
+  }
+
+  const queryTerms = query.split(' ').filter(Boolean);
+  if (!queryTerms.every((term) => entry.haystack.includes(term))) {
+    return 0;
+  }
+
+  let score = 0;
+
+  if (entry.labelNormalized === query) {
+    score += 1200;
+  } else if (entry.labelNormalized.startsWith(query)) {
+    score += 900;
+  } else if (entry.labelNormalized.includes(query)) {
+    score += 700;
+  }
+
+  if (entry.keyNormalized === query) {
+    score += 650;
+  } else if (entry.keyNormalized.startsWith(query)) {
+    score += 420;
+  } else if (entry.keyNormalized.includes(query)) {
+    score += 260;
+  }
+
+  if (entry.sectionNormalized.includes(query)) {
+    score += 180;
+  }
+
+  if (entry.tabNormalized.includes(query)) {
+    score += 140;
+  }
+
+  if (entry.descriptionNormalized.includes(query)) {
+    score += 90;
+  }
+
+  for (const term of entry.searchTermValues) {
+    if (term === query) {
+      score += 260;
+    } else if (term.startsWith(query)) {
+      score += 160;
+    } else if (term.includes(query)) {
+      score += 80;
+    }
+  }
+
+  return score;
+};
+
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   isOpen,
   onClose,
@@ -69,10 +153,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onSave,
   activeWorkspaceDir = null,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { showAlert, showConfirm } = useDialog();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [localSettings, setLocalSettings] = useState<DesktopSettings>(settings);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [highlightedSettingKey, setHighlightedSettingKey] = useState<keyof DesktopSettings | null>(
+    null,
+  );
+  const [pendingNavigation, setPendingNavigation] = useState<PendingSettingsNavigation | null>(
+    null,
+  );
   const [isScanning, setIsScanning] = useState<string | null>(null);
   const [isScanningAll, setIsScanningAll] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
@@ -89,12 +180,82 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     Record<string, ManagedToolInstallProgress>
   >({});
   const installProgressRef = useRef<Record<string, ManagedToolInstallProgress>>({});
+  const navigationTimeoutRef = useRef<number | null>(null);
+  const highlightTimeoutRef = useRef<number | null>(null);
   const localConfig = useMemo(() => createDesktopConfig(localSettings), [localSettings]);
+  const resolvedSearchEntries = useMemo<ResolvedSettingsSearchEntry[]>(
+    () =>
+      createDesktopSettingsSearchIndex().map((entry) => {
+        const label = t(entry.labelKey);
+        const description = entry.descriptionKey ? t(entry.descriptionKey) : '';
+        const tabLabel = t(entry.tabLabelKey);
+        const sectionTitle = entry.sectionTitleKey ? t(entry.sectionTitleKey) : '';
+        const searchTermValues = entry.searchTerms
+          .map((term) => normalizeSearchText(term))
+          .filter(Boolean);
+
+        return {
+          ...entry,
+          label,
+          description,
+          tabLabel,
+          sectionTitle,
+          labelNormalized: normalizeSearchText(label),
+          descriptionNormalized: normalizeSearchText(description),
+          tabNormalized: normalizeSearchText(tabLabel),
+          sectionNormalized: normalizeSearchText(sectionTitle),
+          keyNormalized: normalizeSearchText(String(entry.key)),
+          searchTermValues,
+          haystack: createSearchHaystack([
+            label,
+            description,
+            tabLabel,
+            sectionTitle,
+            String(entry.key),
+            ...entry.searchTerms,
+          ]),
+        };
+      }),
+    [i18n.language, t],
+  );
+  const normalizedSearchQuery = useMemo(() => normalizeSearchText(searchQuery), [searchQuery]);
+  const searchResults = useMemo(
+    () =>
+      normalizedSearchQuery
+        ? resolvedSearchEntries
+            .map((entry) => ({
+              entry,
+              score: getSearchScore(entry, normalizedSearchQuery),
+            }))
+            .filter((item) => item.score > 0)
+            .sort(
+              (left, right) =>
+                right.score - left.score || left.entry.label.localeCompare(right.entry.label),
+            )
+            .slice(0, 8)
+            .map((item) => item.entry)
+        : [],
+    [normalizedSearchQuery, resolvedSearchEntries],
+  );
+  const sidebarSearchResults = useMemo<SettingsSearchResultItem[]>(
+    () =>
+      searchResults.map((entry) => ({
+        key: entry.key,
+        label: entry.label,
+        description: entry.description,
+        sectionTitle: entry.sectionTitle,
+      })),
+    [searchResults],
+  );
+  const isSearchOpen = normalizedSearchQuery.length > 0;
 
   useEffect(() => {
     if (!isOpen) return;
     setLocalSettings(settings);
     setActiveTab('general');
+    setSearchQuery('');
+    setHighlightedSettingKey(null);
+    setPendingNavigation(null);
   }, [isOpen, settings]);
 
   useEffect(() => {
@@ -139,6 +300,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     installProgressRef.current = installProgressByTool;
   }, [installProgressByTool]);
 
+  useEffect(
+    () => () => {
+      if (navigationTimeoutRef.current !== null) {
+        window.clearTimeout(navigationTimeoutRef.current);
+      }
+      if (highlightTimeoutRef.current !== null) {
+        window.clearTimeout(highlightTimeoutRef.current);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!isOpen || !isDesktopRuntime()) {
       return;
@@ -167,6 +340,62 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!pendingNavigation || activeTab !== pendingNavigation.tab) {
+      return;
+    }
+
+    let attempts = 0;
+
+    const scrollToTarget = () => {
+      const element = document.getElementById(pendingNavigation.anchorId);
+      if (element) {
+        element.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+        setPendingNavigation(null);
+        return;
+      }
+
+      if (attempts >= 5) {
+        setPendingNavigation(null);
+        return;
+      }
+
+      attempts += 1;
+      navigationTimeoutRef.current = window.setTimeout(scrollToTarget, 80);
+    };
+
+    navigationTimeoutRef.current = window.setTimeout(scrollToTarget, 80);
+
+    return () => {
+      if (navigationTimeoutRef.current !== null) {
+        window.clearTimeout(navigationTimeoutRef.current);
+      }
+    };
+  }, [activeTab, pendingNavigation]);
+
+  useEffect(() => {
+    if (!highlightedSettingKey) {
+      return;
+    }
+
+    if (highlightTimeoutRef.current !== null) {
+      window.clearTimeout(highlightTimeoutRef.current);
+    }
+
+    highlightTimeoutRef.current = window.setTimeout(() => {
+      setHighlightedSettingKey(null);
+    }, 900);
+
+    return () => {
+      if (highlightTimeoutRef.current !== null) {
+        window.clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, [highlightedSettingKey]);
+
   if (!isOpen) return null;
 
   const cacheUsedMB = Number((cacheSummary.totalBytes / 1024 / 1024).toFixed(1));
@@ -178,6 +407,37 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       clearResolvedBinaryCache();
     }
     setLocalSettings((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSelectSearchResult = (entry: ResolvedSettingsSearchEntry) => {
+    setActiveTab(entry.tab);
+    setHighlightedSettingKey(entry.key);
+    setPendingNavigation({
+      tab: entry.tab,
+      anchorId: entry.anchorId,
+    });
+    setSearchQuery('');
+  };
+
+  const handleSelectSearchResultByKey = (key: keyof DesktopSettings) => {
+    const entry = resolvedSearchEntries.find((item) => item.key === key);
+    if (!entry) {
+      return;
+    }
+    handleSelectSearchResult(entry);
+  };
+
+  const handleSearchKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (event) => {
+    if (event.key === 'Enter' && searchResults[0]) {
+      event.preventDefault();
+      handleSelectSearchResult(searchResults[0]);
+      return;
+    }
+
+    if (event.key === 'Escape' && searchQuery) {
+      event.preventDefault();
+      setSearchQuery('');
+    }
   };
 
   const handleSave = async () => {
@@ -839,11 +1099,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   };
 
   const tabLabelMap: Record<SettingsTab, string> = {
-    general: t('settings.tabs.general'),
-    storage: t('settings.tabs.storage'),
-    runtime: t('settings.tabs.runtime'),
-    cli: t('settings.tabs.cli'),
-    about: t('settings.tabs.about'),
+    general: t(getSettingsTabSchema('general').labelKey),
+    storage: t(getSettingsTabSchema('storage').labelKey),
+    runtime: t(getSettingsTabSchema('runtime').labelKey),
+    cli: t(getSettingsTabSchema('cli').labelKey),
+    about: t(getSettingsTabSchema('about').labelKey),
   };
 
   const renderTabContent = () => {
@@ -852,6 +1112,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return (
           <SettingsGeneralTab
             settings={localSettings}
+            highlightedSettingKey={highlightedSettingKey}
             onChange={handleChange}
             isOpeningDevtools={isOpeningDevtools}
             isOpeningLogDir={isOpeningLogDir}
@@ -865,6 +1126,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return (
           <SettingsStorageTab
             settings={localSettings}
+            highlightedSettingKey={highlightedSettingKey}
             cacheUsedMB={cacheUsedMB}
             cacheLimitMB={cacheLimitMB}
             cachePercent={cachePercent}
@@ -880,6 +1142,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return (
           <SettingsRuntimeTab
             settings={localSettings}
+            highlightedSettingKey={highlightedSettingKey}
             managedTools={managedTools}
             isScanning={isScanning}
             isScanningAll={isScanningAll}
@@ -889,6 +1152,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             onChange={handleChange}
             onScanAll={handleScanAll}
             onRefreshManagedTools={refreshManagedTools}
+            onInstallManagedToolsFlow={installManagedToolsFlow}
             onPickRuntimePath={handlePickRuntimePath}
             onScanPath={handleScanPath}
             onPickToolInstallRoot={handlePickToolInstallRoot}
@@ -899,6 +1163,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         return (
           <SettingsCliTab
             settings={localSettings}
+            highlightedSettingKey={highlightedSettingKey}
             onChange={handleChange}
             onPickCliConfigPath={handlePickCliConfigPath}
             onPickDefaultBibliography={handlePickDefaultBibliography}
@@ -915,35 +1180,44 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         hideClose
-        className="w-full max-w-4xl h-[650px] p-0 overflow-hidden border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
+        className="h-[650px] w-full max-w-4xl overflow-hidden border-zinc-200 bg-white p-0 dark:border-zinc-800 dark:bg-zinc-900"
       >
         <Tabs
           value={activeTab}
           onValueChange={(value) => setActiveTab(value as SettingsTab)}
-          className="w-full h-full flex"
+          className="flex h-full w-full"
         >
-          <SettingsSidebar />
+          <SettingsSidebar
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            onSearchKeyDown={handleSearchKeyDown}
+            isSearchOpen={isSearchOpen}
+            searchResults={sidebarSearchResults}
+            onSelectSearchResult={handleSelectSearchResultByKey}
+          />
 
-          <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-900">
-            <div className="flex items-center justify-between p-6 border-b border-zinc-100 dark:border-zinc-800">
-              <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                {tabLabelMap[activeTab]}
-              </h2>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onClose}
-                className="text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <X className="w-5 h-5" />
-              </Button>
+          <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-zinc-900">
+            <div className="border-b border-zinc-100 px-6 py-5 dark:border-zinc-800">
+              <div className="flex items-start justify-between gap-4">
+                <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                  {tabLabelMap[activeTab]}
+                </h2>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onClose}
+                  className="text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
             </div>
 
             <ScrollArea className="flex-1">
               <div className="p-8">{renderTabContent()}</div>
             </ScrollArea>
 
-            <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex justify-end gap-3">
+            <div className="flex justify-end gap-3 border-t border-zinc-100 bg-zinc-50 px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">
               <Button
                 variant="ghost"
                 onClick={onClose}

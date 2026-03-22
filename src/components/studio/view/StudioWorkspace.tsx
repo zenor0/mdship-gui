@@ -214,6 +214,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 bibFile={bibFile}
                 setBibFile={onBibFileChange}
                 bibInputRef={bibInputRef}
+                isActive={viewMode === 'edit'}
                 resources={resources}
                 selectedResourcePath={selectedResourcePath}
                 handleSelectResource={onSelectResource}
@@ -233,6 +234,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 workspaceDir={workspaceDir}
                 setSelectedResultFile={onSelectResultFile}
                 showLoading={showLoading}
+                isActive={viewMode === 'preview'}
               />
             </motion.div>
 

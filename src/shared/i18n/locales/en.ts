@@ -38,6 +38,11 @@ const en: ResourceLanguage = {
     },
     settings: {
       title: 'Settings',
+      search: {
+        placeholder: 'Search settings',
+        noResults: 'No matching settings found.',
+        jumpTo: 'Jump to setting',
+      },
       actions: {
         browse: 'Browse',
         autoDetect: 'Auto-detect',
@@ -53,6 +58,10 @@ const en: ResourceLanguage = {
         workspaceTitle: 'Workspace',
         workspaceDescription: 'Location for generated artifacts.',
         historyRetention: 'History Retention',
+        historyRetentionDescription:
+          'Keep recent workspace outputs so they can be reopened quickly.',
+        historyRetentionCount: 'Retention Count',
+        historyRetentionCountDescription: 'Choose how many recent builds remain in local history.',
         historyOptions: {
           last5: 'Last 5 builds',
           last10: 'Last 10 builds',
@@ -67,7 +76,10 @@ const en: ResourceLanguage = {
       },
       general: {
         appearance: 'Appearance',
+        theme: 'Theme',
+        themeDescription: 'Choose how the app should render its overall color mode.',
         language: 'Language',
+        languageDescription: 'Select the interface language used across the desktop app.',
         developerOptions: 'Developer Options',
         developerDescription: 'Enable internal tooling for diagnostics.',
         debugPanel: 'Debug Panel',
@@ -114,10 +126,19 @@ const en: ResourceLanguage = {
         environment: 'Environment',
         autoDetectAll: 'Auto-detect All',
         mdship: 'MDShip Core Runtime (Required)',
+        mdshipDescription:
+          'Preferred path to the mdship executable. Leave empty to use discovery or managed tools.',
         latex: 'LaTeX Distribution',
+        latexDescription:
+          'Optional path for the local LaTeX toolchain used by dependent workflows.',
         typst: 'Typst Binary',
+        typstDescription:
+          'Preferred path to the Typst executable before managed-tool fallback is used.',
         pandoc: 'Pandoc Binary',
+        pandocDescription:
+          'Preferred path to the Pandoc executable before managed-tool fallback is used.',
         mermaid: 'Mermaid CLI',
+        mermaidDescription: 'Path to the Mermaid CLI executable used for diagram rendering.',
         installLocation: 'Managed Tool Location',
         installLocationHint:
           'Downloaded tool binaries are stored here and used as runtime fallbacks.',
@@ -127,6 +148,8 @@ const en: ResourceLanguage = {
           custom: 'Custom Directory',
         },
         customInstallRoot: 'Custom Tool Directory',
+        customInstallRootDescription:
+          'Only used when the managed tool location is set to a custom directory.',
         customInstallRootPlaceholder: '/path/to/mdship-tools',
         customInstallRootRequired: 'Please choose or enter a custom tool directory first.',
         managedToolsTitle: 'Managed Tools',
@@ -169,18 +192,31 @@ const en: ResourceLanguage = {
         configPathPlaceholder: '/path/to/mdship.yaml',
         configPathHint: 'Maps to `--config`; leave empty to use auto config.',
         logLevel: 'Log Level',
+        logLevelDescription: 'Default verbosity used when invoking the CLI without debug mode.',
         debugMode: 'Debug Logging',
         debugModeHint: 'Enable `--debug` (overrides log level).',
         packOptionsTitle: 'Pack Defaults',
         packStrict: 'Enable Strict Mode',
+        packStrictDescription:
+          'Fail the pack step when required resources or validations do not pass.',
         packParentDepth: 'Parent Resource Search Depth',
+        packParentDepthDescription:
+          'How many parent directories are searched for shared resources during pack.',
         packAllowMissing: 'Allow Missing Local Resources',
+        packAllowMissingDescription:
+          'Continue packing even when some local resources cannot be resolved.',
         convertOptionsTitle: 'Convert Defaults',
         convertPipeline: 'Pipeline Override',
         convertPipelineHint: 'Maps to `--pipeline`, e.g. `mermaid,pandoc:typst,typst-compile`.',
         keepTypstIntermediate: 'Keep Intermediate Typst',
+        keepTypstIntermediateDescription:
+          'Preserve generated Typst sources after convert completes.',
         defaultBibliographyPlaceholder: 'e.g. references.bib',
+        defaultBibliographyDescription:
+          'Use this bibliography file as the default reference source for CLI workflows.',
         defaultTemplatePlaceholder: 'e.g. template.tex',
+        defaultTemplateDescription:
+          'Use this template file as the default starting point for CLI conversions.',
         logLevels: {
           debug: 'debug',
           info: 'info',
