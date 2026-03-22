@@ -15,9 +15,8 @@ import { Button } from '../Button';
 import { cn } from '../../lib/utils';
 import { AssetSelectionInput, FileAsset, ResourceItem } from '../../shared/types';
 import { Badge } from '../ui/badge';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
+import { Collapsible, CollapsibleTrigger } from '../ui/collapsible';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty';
-import { ScrollArea } from '../ui/scroll-area';
 import { UploadZone } from './UploadZone';
 
 interface ConfigurationPanelProps {
@@ -56,7 +55,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
   const { t } = useTranslation();
   const [isLookupOpen, setIsLookupOpen] = useState(false);
 
-  const sectionTitleClass = 'text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500';
+  const sectionTitleClass = 'text-[11px] font-semibold uppercase text-zinc-500';
 
   const getResourceFileName = (value: string): string => {
     const normalized = value.replace(/\\/g, '/');
@@ -135,8 +134,8 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
           onOpenChange={setIsLookupOpen}
           className="min-h-0 flex flex-1 flex-col overflow-hidden"
         >
-          <div className="shrink-0 border-b border-zinc-200/80 px-4 py-3 dark:border-zinc-800">
-            <div className="flex items-start justify-between gap-3">
+          <div className="shrink-0 border-b border-zinc-200/80 px-4 py-2.5 dark:border-zinc-800">
+            <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <h3 className={sectionTitleClass}>{t('configuration.resources')}</h3>
@@ -154,7 +153,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="mt-0.5 flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                  className="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                   title={t('configuration.lookupSources')}
                   aria-label={t('configuration.lookupSources')}
                   aria-expanded={isLookupOpen}
@@ -168,10 +167,23 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
             </div>
           </div>
 
-          <CollapsibleContent className="overflow-hidden border-b border-zinc-200/80 data-[state=closed]:animate-out data-[state=open]:animate-in dark:border-zinc-800">
-            <div className="px-4 pb-3">
-              <ScrollArea className="ml-4 max-h-64 border-l border-zinc-200/80 pl-3 dark:border-zinc-800">
-                <div className="pt-2 pr-3">
+          <motion.section
+            initial={false}
+            animate={{
+              height: isLookupOpen ? 'auto' : 0,
+              opacity: isLookupOpen ? 1 : 0,
+            }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+            aria-hidden={!isLookupOpen}
+            style={{ pointerEvents: isLookupOpen ? 'auto' : 'none' }}
+          >
+            <div className="border-b border-zinc-200/80 px-4 pb-2 dark:border-zinc-800">
+              <div
+                className="ml-4 max-h-56 overflow-y-auto border-l border-zinc-200/80 pl-3 pr-1 dark:border-zinc-800"
+                style={{ scrollbarGutter: 'stable' }}
+              >
+                <div className="pt-2">
                   <UploadZone
                     mainFile={null}
                     onMainFileSelect={() => {}}
@@ -187,12 +199,15 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                     onClear={() => setAssets([])}
                   />
                 </div>
-              </ScrollArea>
+              </div>
             </div>
-          </CollapsibleContent>
+          </motion.section>
 
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="overscroll-contain px-4 py-3 pr-3">
+          <div
+            className="min-h-0 flex-1 overflow-y-auto"
+            style={{ overscrollBehavior: 'contain', scrollbarGutter: 'stable' }}
+          >
+            <div className="px-4 py-3 pr-4">
               {resources.length === 0 ? (
                 <Empty className="min-h-[160px] border-none bg-transparent">
                   <EmptyHeader>
@@ -210,14 +225,14 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                       key={`${resource.path}-${index}`}
                       onClick={() => handleSelectResource(resource)}
                       className={cn(
-                        'cursor-pointer py-3 transition-colors',
+                        'cursor-pointer py-2.5 transition-colors',
                         selectedResourcePath === resource.path
                           ? 'bg-white/80 dark:bg-zinc-800/50'
                           : 'hover:bg-zinc-100/70 dark:hover:bg-zinc-800/30',
                         resource.ignored ? 'opacity-50 grayscale' : '',
                       )}
                     >
-                      <div className="flex items-start gap-3 px-1">
+                      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-1">
                         <div
                           className={cn(
                             'mt-1 h-2 w-2 shrink-0 rounded-full',
@@ -228,15 +243,15 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                                 : 'bg-emerald-500',
                           )}
                         />
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-[10rem] flex-1 basis-[14rem]">
                           <p
-                            className="truncate text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                            className="block truncate whitespace-nowrap text-xs font-medium text-zinc-700 dark:text-zinc-300"
                             title={resource.path}
                           >
                             {getResourceFileName(resource.path)}
                           </p>
                           <p
-                            className="mt-1 truncate font-mono text-[10px] text-zinc-400 dark:text-zinc-500"
+                            className="mt-1 block truncate whitespace-nowrap font-mono text-[10px] text-zinc-400 dark:text-zinc-500"
                             title={resource.path}
                           >
                             {resource.path}
@@ -261,7 +276,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-1">
+                        <div className="ml-auto flex shrink-0 items-center gap-1">
                           {!resource.isMissing && !resource.ignored ? (
                             <Button
                               size="sm"
@@ -338,7 +353,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
                 </div>
               )}
             </div>
-          </ScrollArea>
+          </div>
         </Collapsible>
       </motion.div>
     </div>

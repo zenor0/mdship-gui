@@ -184,7 +184,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   };
 
   const assetActions = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
       {onClear && assets.length > 0 && (
         <Button
           type="button"
@@ -220,11 +220,77 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
     </div>
   );
 
+  const assetListContent = (
+    <div
+      className={cn(
+        embedded
+          ? 'flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800'
+          : 'grid grid-cols-1 gap-3 rounded-lg border sm:grid-cols-2',
+      )}
+    >
+      {assets.map((asset) => (
+        <div
+          key={asset.id}
+          className={cn(
+            'group flex min-w-0 flex-wrap items-center gap-3',
+            embedded
+              ? 'py-2'
+              : 'rounded-md border border-zinc-100 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900',
+          )}
+        >
+          <div
+            className={cn(
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded',
+              embedded ? 'bg-zinc-100/70 dark:bg-zinc-800/60' : 'bg-zinc-100 dark:bg-zinc-800',
+              !embedded && 'mr-3',
+            )}
+          >
+            {asset.kind === 'folder' ? (
+              <Folder className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+            ) : (
+              <Image className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+            )}
+          </div>
+          <div className="min-w-[10rem] flex-1 basis-[14rem]">
+            <p
+              className="block truncate whitespace-nowrap text-xs font-medium text-zinc-900 dark:text-zinc-100"
+              title={asset.relativePath || asset.name}
+            >
+              {asset.relativePath || asset.name}
+            </p>
+            <p
+              className="block truncate whitespace-nowrap text-[10px] text-zinc-500 dark:text-zinc-500"
+              title={renderAssetMeta(asset)}
+            >
+              {renderAssetMeta(asset)}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAssetRemove(asset.id);
+            }}
+            className={cn(
+              'ml-auto h-6 w-6 shrink-0 p-0 !px-0 !py-0 text-zinc-400 transition-all hover:text-red-500',
+              embedded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+            )}
+            disabled={disabled}
+          >
+            <X className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div
       className={cn(
         'flex flex-col gap-6',
-        embedded && 'gap-4',
+        embedded && 'gap-3',
         disabled && 'pointer-events-none opacity-60',
       )}
     >
@@ -292,7 +358,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           {hideAssetsHeader ? (
             <div className="flex items-center justify-end">{assetActions}</div>
           ) : (
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   {resolvedTitle}
@@ -328,7 +394,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
               onDrop={handleAssetDrop}
               className={cn(
                 'cursor-pointer rounded-lg p-6 transition-colors',
-                embedded ? 'border-dashed bg-transparent' : 'bg-white dark:bg-zinc-900',
+                embedded ? 'border-dashed bg-transparent px-3 py-3.5' : 'bg-white dark:bg-zinc-900',
                 isAssetDragging
                   ? 'border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-800/60'
                   : 'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/30',
@@ -341,6 +407,20 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                 <EmptyDescription>{t('uploadZone.emptyAssets')}</EmptyDescription>
               </EmptyHeader>
             </Empty>
+          ) : embedded ? (
+            <div
+              onDragOver={handleAssetDragOver}
+              onDragLeave={handleAssetDragLeave}
+              onDrop={handleAssetDrop}
+              className={cn(
+                'pr-1',
+                assetListMaxHeightClassName,
+                isAssetDragging &&
+                  'rounded-lg border border-zinc-300 bg-zinc-50/70 p-2 dark:border-zinc-700 dark:bg-zinc-800/30',
+              )}
+            >
+              {assetListContent}
+            </div>
           ) : (
             <ScrollArea
               onDragOver={handleAssetDragOver}
@@ -356,68 +436,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
                 !isAssetDragging && !embedded && 'border-transparent',
               )}
             >
-              <div
-                className={cn(
-                  embedded
-                    ? 'flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800'
-                    : 'grid grid-cols-1 gap-3 rounded-lg border sm:grid-cols-2',
-                )}
-              >
-                {assets.map((asset) => (
-                  <div
-                    key={asset.id}
-                    className={cn(
-                      'group flex items-center',
-                      embedded
-                        ? 'gap-3 py-2.5'
-                        : 'rounded-md border border-zinc-100 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900',
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        'flex h-8 w-8 shrink-0 items-center justify-center rounded',
-                        embedded
-                          ? 'bg-zinc-100/70 dark:bg-zinc-800/60'
-                          : 'bg-zinc-100 dark:bg-zinc-800',
-                        !embedded && 'mr-3',
-                      )}
-                    >
-                      {asset.kind === 'folder' ? (
-                        <Folder className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
-                      ) : (
-                        <Image className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate"
-                        title={asset.relativePath || asset.name}
-                      >
-                        {asset.relativePath || asset.name}
-                      </p>
-                      <p className="text-[10px] text-zinc-500 dark:text-zinc-500">
-                        {renderAssetMeta(asset)}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onAssetRemove(asset.id);
-                      }}
-                      className={cn(
-                        'h-6 w-6 p-0 !px-0 !py-0 text-zinc-400 transition-all hover:text-red-500',
-                        embedded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
-                      )}
-                      disabled={disabled}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
+              {assetListContent}
             </ScrollArea>
           )}
           {hasFolderAssets && (
