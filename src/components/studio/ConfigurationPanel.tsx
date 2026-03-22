@@ -23,6 +23,7 @@ interface ConfigurationPanelProps {
   bibFile: File | null;
   setBibFile: (file: File | null) => void;
   bibInputRef: React.RefObject<HTMLInputElement>;
+  isActive: boolean;
   resources: ResourceItem[];
   selectedResourcePath: string | null;
   handleSelectResource: (resource: ResourceItem) => void;
@@ -40,6 +41,7 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
   bibFile,
   setBibFile,
   bibInputRef,
+  isActive,
   resources,
   selectedResourcePath,
   handleSelectResource,
@@ -56,6 +58,23 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
   const [isLookupOpen, setIsLookupOpen] = useState(false);
 
   const sectionTitleClass = 'text-[11px] font-semibold uppercase text-zinc-500';
+
+  const handleWheelScroll = (event: React.WheelEvent<HTMLDivElement>): void => {
+    const { currentTarget, deltaMode, deltaY } = event;
+    if (currentTarget.scrollHeight <= currentTarget.clientHeight || deltaY === 0) {
+      return;
+    }
+
+    let nextDelta = deltaY;
+    if (deltaMode === WheelEvent.DOM_DELTA_LINE) {
+      nextDelta *= 16;
+    } else if (deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+      nextDelta *= currentTarget.clientHeight;
+    }
+
+    event.preventDefault();
+    currentTarget.scrollTop += nextDelta;
+  };
 
   const getResourceFileName = (value: string): string => {
     const normalized = value.replace(/\\/g, '/');
@@ -76,7 +95,11 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
 
   return (
     <div
-      className="absolute inset-0 flex h-full w-full flex-col overflow-hidden bg-zinc-50/50 dark:bg-zinc-900/50"
+      className={cn(
+        'absolute inset-0 flex h-full w-full flex-col overflow-hidden bg-zinc-50/50 dark:bg-zinc-900/50',
+        isActive ? 'pointer-events-auto' : 'pointer-events-none',
+      )}
+      aria-hidden={!isActive}
       style={{ backfaceVisibility: 'hidden' }}
     >
       <motion.div
@@ -178,181 +201,177 @@ export const ConfigurationPanel: React.FC<ConfigurationPanelProps> = ({
             aria-hidden={!isLookupOpen}
             style={{ pointerEvents: isLookupOpen ? 'auto' : 'none' }}
           >
-            <div className="border-b border-zinc-200/80 px-4 pb-2 dark:border-zinc-800">
-              <div
-                className="ml-4 max-h-56 overflow-y-auto border-l border-zinc-200/80 pl-3 pr-1 dark:border-zinc-800"
-                style={{ scrollbarGutter: 'stable' }}
-              >
-                <div className="pt-2">
-                  <UploadZone
-                    mainFile={null}
-                    onMainFileSelect={() => {}}
-                    assets={assets}
-                    onAssetsSelect={handleAssetSelect}
-                    onFolderSelectNative={onFolderSelectNative}
-                    onAssetRemove={handleAssetRemove}
-                    hideAssets={false}
-                    hideMain
-                    hideAssetsHeader
-                    assetListMaxHeightClassName="max-h-none"
-                    embedded
-                    onClear={() => setAssets([])}
-                  />
-                </div>
-              </div>
+            <div
+              className="max-h-56 overflow-y-auto border-b border-zinc-200/80 px-4 py-2 dark:border-zinc-800"
+              style={{ scrollbarGutter: 'stable' }}
+              onWheelCapture={handleWheelScroll}
+            >
+              <UploadZone
+                mainFile={null}
+                onMainFileSelect={() => {}}
+                assets={assets}
+                onAssetsSelect={handleAssetSelect}
+                onFolderSelectNative={onFolderSelectNative}
+                onAssetRemove={handleAssetRemove}
+                hideAssets={false}
+                hideMain
+                hideAssetsHeader
+                assetListMaxHeightClassName="max-h-none"
+                embedded
+                onClear={() => setAssets([])}
+              />
             </div>
           </motion.section>
 
           <div
             className="min-h-0 flex-1 overflow-y-auto"
             style={{ overscrollBehavior: 'contain', scrollbarGutter: 'stable' }}
+            onWheelCapture={handleWheelScroll}
           >
-            <div className="px-4 py-3 pr-4">
-              {resources.length === 0 ? (
-                <Empty className="min-h-[160px] border-none bg-transparent">
-                  <EmptyHeader>
-                    <EmptyMedia>
-                      <Book className="h-5 w-5" />
-                    </EmptyMedia>
-                    <EmptyTitle>{t('configuration.resources')}</EmptyTitle>
-                    <EmptyDescription>{t('configuration.noExternalResources')}</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <div className="flex flex-col divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
-                  {resources.map((resource, index) => (
-                    <div
-                      key={`${resource.path}-${index}`}
-                      onClick={() => handleSelectResource(resource)}
-                      className={cn(
-                        'cursor-pointer py-2.5 transition-colors',
-                        selectedResourcePath === resource.path
-                          ? 'bg-white/80 dark:bg-zinc-800/50'
-                          : 'hover:bg-zinc-100/70 dark:hover:bg-zinc-800/30',
-                        resource.ignored ? 'opacity-50 grayscale' : '',
-                      )}
-                    >
-                      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-1">
-                        <div
-                          className={cn(
-                            'mt-1 h-2 w-2 shrink-0 rounded-full',
-                            resource.isMissing && !resource.ignored
-                              ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]'
-                              : resource.ignored
-                                ? 'bg-zinc-400'
-                                : 'bg-emerald-500',
-                          )}
-                        />
-                        <div className="min-w-[10rem] flex-1 basis-[14rem]">
-                          <p
-                            className="block truncate whitespace-nowrap text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                            title={resource.path}
-                          >
-                            {getResourceFileName(resource.path)}
-                          </p>
-                          <p
-                            className="mt-1 block truncate whitespace-nowrap font-mono text-[10px] text-zinc-400 dark:text-zinc-500"
-                            title={resource.path}
-                          >
-                            {resource.path}
-                          </p>
-                          <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-2">
-                            <span className="text-[10px] text-zinc-400">
-                              {t('configuration.line', {
-                                count: resource.lineIndex >= 0 ? resource.lineIndex + 1 : '-',
-                              })}
-                            </span>
-                            {getResourceOccurrenceCount(resource) > 1 ? (
-                              <Badge variant="outline">
-                                +{getResourceOccurrenceCount(resource) - 1}
-                              </Badge>
-                            ) : null}
-                            {resource.isMissing && !resource.ignored ? (
-                              <Badge variant="warning">{t('configuration.missing')}</Badge>
-                            ) : null}
-                            {resource.ignored ? (
-                              <Badge variant="outline">{t('configuration.ignored')}</Badge>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="ml-auto flex shrink-0 items-center gap-1">
-                          {!resource.isMissing && !resource.ignored ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                triggerReplace(resource.path);
-                              }}
-                              className="h-6 w-6 bg-zinc-100 p-0 !px-0 !py-0 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                              title={t('configuration.replace')}
-                              aria-label={t('configuration.replace')}
-                            >
-                              <RefreshCw className="w-3 h-3" />
-                            </Button>
+            {resources.length === 0 ? (
+              <Empty className="min-h-[160px] border-none bg-transparent">
+                <EmptyHeader>
+                  <EmptyMedia>
+                    <Book className="h-5 w-5" />
+                  </EmptyMedia>
+                  <EmptyTitle>{t('configuration.resources')}</EmptyTitle>
+                  <EmptyDescription>{t('configuration.noExternalResources')}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <div className="flex flex-col divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
+                {resources.map((resource, index) => (
+                  <div
+                    key={`${resource.path}-${index}`}
+                    onClick={() => handleSelectResource(resource)}
+                    className={cn(
+                      'cursor-pointer py-2.5 transition-colors',
+                      selectedResourcePath === resource.path
+                        ? 'bg-white/80 dark:bg-zinc-800/50'
+                        : 'hover:bg-zinc-100/70 dark:hover:bg-zinc-800/30',
+                      resource.ignored ? 'opacity-50 grayscale' : '',
+                    )}
+                  >
+                    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4">
+                      <div
+                        className={cn(
+                          'mt-1 h-2 w-2 shrink-0 rounded-full',
+                          resource.isMissing && !resource.ignored
+                            ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]'
+                            : resource.ignored
+                              ? 'bg-zinc-400'
+                              : 'bg-emerald-500',
+                        )}
+                      />
+                      <div className="min-w-[10rem] flex-1 basis-[14rem]">
+                        <p
+                          className="block truncate whitespace-nowrap text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                          title={resource.path}
+                        >
+                          {getResourceFileName(resource.path)}
+                        </p>
+                        <p
+                          className="mt-1 block truncate whitespace-nowrap font-mono text-[10px] text-zinc-400 dark:text-zinc-500"
+                          title={resource.path}
+                        >
+                          {resource.path}
+                        </p>
+                        <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-2">
+                          <span className="text-[10px] text-zinc-400">
+                            {t('configuration.line', {
+                              count: resource.lineIndex >= 0 ? resource.lineIndex + 1 : '-',
+                            })}
+                          </span>
+                          {getResourceOccurrenceCount(resource) > 1 ? (
+                            <Badge variant="outline">
+                              +{getResourceOccurrenceCount(resource) - 1}
+                            </Badge>
                           ) : null}
-
                           {resource.isMissing && !resource.ignored ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                triggerReplace(resource.path);
-                              }}
-                              className="h-6 w-6 bg-amber-100 p-0 !px-0 !py-0 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-300"
-                              title={t('configuration.locateFile')}
-                              aria-label={t('configuration.locateFile')}
-                            >
-                              <FolderOpen className="w-3 h-3" />
-                            </Button>
+                            <Badge variant="warning">{t('configuration.missing')}</Badge>
                           ) : null}
+                          {resource.ignored ? (
+                            <Badge variant="outline">{t('configuration.ignored')}</Badge>
+                          ) : null}
+                        </div>
+                      </div>
 
+                      <div className="ml-auto flex shrink-0 items-center gap-1">
+                        {!resource.isMissing && !resource.ignored ? (
                           <Button
                             size="sm"
                             variant="ghost"
                             onClick={(event) => {
                               event.stopPropagation();
-                              handleIgnoreResource(resource.path, !resource.ignored);
+                              triggerReplace(resource.path);
                             }}
-                            className={cn(
-                              'h-6 w-6 p-0 !px-0 !py-0',
-                              resource.ignored
-                                ? 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600'
-                                : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100',
-                            )}
-                            title={
-                              resource.ignored
-                                ? t('configuration.unignoreResource')
-                                : t('configuration.ignoreResource')
-                            }
-                            aria-label={
-                              resource.ignored
-                                ? t('configuration.unignoreResource')
-                                : t('configuration.ignoreResource')
-                            }
+                            className="h-6 w-6 bg-zinc-100 p-0 !px-0 !py-0 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                            title={t('configuration.replace')}
+                            aria-label={t('configuration.replace')}
                           >
-                            {resource.ignored ? (
-                              <Undo2 className="w-3 h-3" />
-                            ) : (
-                              <EyeOff className="w-3 h-3" />
-                            )}
+                            <RefreshCw className="w-3 h-3" />
                           </Button>
-                        </div>
-                      </div>
+                        ) : null}
 
-                      {resource.isMissing && !resource.ignored ? (
-                        <div className="mt-2 flex items-center gap-1.5 px-4 text-[10px] text-amber-600 dark:text-amber-500">
-                          <AlertTriangle className="w-3 h-3" />
-                          {t('configuration.assetNotFound')}
-                        </div>
-                      ) : null}
+                        {resource.isMissing && !resource.ignored ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              triggerReplace(resource.path);
+                            }}
+                            className="h-6 w-6 bg-amber-100 p-0 !px-0 !py-0 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-300"
+                            title={t('configuration.locateFile')}
+                            aria-label={t('configuration.locateFile')}
+                          >
+                            <FolderOpen className="w-3 h-3" />
+                          </Button>
+                        ) : null}
+
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleIgnoreResource(resource.path, !resource.ignored);
+                          }}
+                          className={cn(
+                            'h-6 w-6 p-0 !px-0 !py-0',
+                            resource.ignored
+                              ? 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600'
+                              : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100',
+                          )}
+                          title={
+                            resource.ignored
+                              ? t('configuration.unignoreResource')
+                              : t('configuration.ignoreResource')
+                          }
+                          aria-label={
+                            resource.ignored
+                              ? t('configuration.unignoreResource')
+                              : t('configuration.ignoreResource')
+                          }
+                        >
+                          {resource.ignored ? (
+                            <Undo2 className="w-3 h-3" />
+                          ) : (
+                            <EyeOff className="w-3 h-3" />
+                          )}
+                        </Button>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+
+                    {resource.isMissing && !resource.ignored ? (
+                      <div className="mt-2 flex items-center gap-1.5 px-4 text-[10px] text-amber-600 dark:text-amber-500">
+                        <AlertTriangle className="w-3 h-3" />
+                        {t('configuration.assetNotFound')}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </Collapsible>
       </motion.div>
