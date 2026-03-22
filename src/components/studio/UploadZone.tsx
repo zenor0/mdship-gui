@@ -1,12 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { FileType, Image, File as FileIcon, X, Plus, Folder, FolderOpen } from 'lucide-react';
-import { AssetSelectionInput, FileAsset } from '../shared/types';
+import { AssetSelectionInput, FileAsset } from '../../shared/types';
 import { useTranslation } from 'react-i18next';
-import { Button } from './Button';
-import { cn } from '../lib/utils';
-import { Badge } from './ui/badge';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from './ui/empty';
-import { ScrollArea } from './ui/scroll-area';
+import { Button } from '../Button';
+import { cn } from '../../lib/utils';
+import { Badge } from '../ui/badge';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '../ui/empty';
+import { ScrollArea } from '../ui/scroll-area';
 import { findMarkdownFile, getDraggedFiles, hasDraggedFiles, isMarkdownFile } from './upload-files';
 
 interface UploadZoneProps {

@@ -12,13 +12,13 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../Button';
-import { UploadZone } from '../UploadZone';
 import { cn } from '../../lib/utils';
 import { AssetSelectionInput, FileAsset, ResourceItem } from '../../shared/types';
 import { Badge } from '../ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty';
 import { ScrollArea } from '../ui/scroll-area';
+import { UploadZone } from './UploadZone';
 
 interface ConfigurationPanelProps {
   bibFile: File | null;

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Layout } from '../components/Layout';
+import { AppLayout } from '../components/layout/AppLayout';
 import { HistoryDrawer } from '../components/history/HistoryDrawer';
-import { SettingsPanel } from '../components/SettingsPanel';
+import { SettingsPanel } from '../components/settings/SettingsPanel';
 import { DesktopSettings } from '../shared/types';
 import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
-import { StudioView } from '../components/StudioView';
+import { StudioView } from '../components/studio/StudioView';
 import i18n, { resolveLanguagePreference } from '../shared/i18n';
 import { useTranslation } from 'react-i18next';
 import { useDialog } from '../components/DialogProvider';
@@ -251,7 +251,7 @@ const App: React.FC = () => {
   };
 
   return (
-    <Layout
+    <AppLayout
       onNavigateHome={() => {
         void handleNavigateHome();
       }}
@@ -283,7 +283,6 @@ const App: React.FC = () => {
       <div className="flex flex-col h-full">
         <div className="flex-1 overflow-hidden">
           <StudioView
-            onShip={() => {}}
             desktopConfig={desktopConfig}
             homeNavigationVersion={homeNavigationVersion}
             onProjectActivityChange={setHasActiveProject}
@@ -293,7 +292,7 @@ const App: React.FC = () => {
           />
         </div>
       </div>
-    </Layout>
+    </AppLayout>
   );
 };
 
