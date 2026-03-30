@@ -25,6 +25,7 @@ import {
   listWorkspaceHistory,
   loadAppSettings,
   openSettingsWindow,
+  registerMainWindowCloseCascade,
   saveAppSettings,
   WorkspaceHistoryEntry,
 } from '../infrastructure/runtime';
@@ -143,6 +144,31 @@ const App: React.FC = () => {
       root.classList.add(desktopConfig.general.theme);
     }
   }, [desktopConfig]);
+
+  useEffect(() => {
+    if (isSettingsWindow || !isDesktopRuntime()) {
+      return;
+    }
+
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    void registerMainWindowCloseCascade().then((dispose) => {
+      if (disposed) {
+        dispose();
+        return;
+      }
+
+      unlisten = dispose;
+    });
+
+    return () => {
+      disposed = true;
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, [isSettingsWindow]);
 
   useEffect(() => {
     if (!desktopConfig || !settingsHydrated) {
