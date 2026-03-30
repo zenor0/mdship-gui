@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { emitTo, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { AppLayout } from '../components/layout/AppLayout';
 import { HistoryDrawer } from '../components/history/HistoryDrawer';
 import { SettingsPanel } from '../components/settings/SettingsPanel';
+import { SettingsWindowApp } from '../components/settings/SettingsWindowApp';
 import { DesktopSettings } from '../shared/types';
 import { DEFAULT_DESKTOP_SETTINGS } from '../shared/constants';
 import { StudioView } from '../components/studio/StudioView';
@@ -9,10 +11,20 @@ import i18n, { resolveLanguagePreference } from '../shared/i18n';
 import { useTranslation } from 'react-i18next';
 import { useDialog } from '../components/DialogProvider';
 import {
+  isSettingsWindowMode,
+  MAIN_WINDOW_LABEL,
+  SETTINGS_WINDOW_LABEL,
+  SETTINGS_WINDOW_REQUEST_STATE_EVENT,
+  SETTINGS_WINDOW_SAVE_EVENT,
+  SETTINGS_WINDOW_STATE_EVENT,
+  SettingsWindowSnapshot,
+} from '../shared/settings-window';
+import {
   cleanupWorkspaceCache,
   isDesktopRuntime,
   listWorkspaceHistory,
   loadAppSettings,
+  openSettingsWindow,
   saveAppSettings,
   WorkspaceHistoryEntry,
 } from '../infrastructure/runtime';
@@ -25,6 +37,7 @@ import {
 const App: React.FC = () => {
   const { t } = useTranslation();
   const { showConfirm } = useDialog();
+  const isSettingsWindow = isSettingsWindowMode();
 
   const loadWebSettings = (): DesktopSettings => {
     try {
@@ -58,9 +71,22 @@ const App: React.FC = () => {
   const [historyWorkspacePath, setHistoryWorkspacePath] = useState<string | null>(null);
   const [historyWorkspaceVersion, setHistoryWorkspaceVersion] = useState(0);
 
+  const effectiveDesktopSettings =
+    desktopSettings || (isSettingsWindow ? DEFAULT_DESKTOP_SETTINGS : null);
   const desktopConfig = useMemo(
-    () => (desktopSettings ? createDesktopConfig(desktopSettings) : null),
-    [desktopSettings],
+    () => (effectiveDesktopSettings ? createDesktopConfig(effectiveDesktopSettings) : null),
+    [effectiveDesktopSettings],
+  );
+
+  const emitSettingsWindowState = useCallback(
+    async (snapshot: SettingsWindowSnapshot): Promise<void> => {
+      try {
+        await emitTo(SETTINGS_WINDOW_LABEL, SETTINGS_WINDOW_STATE_EVENT, snapshot);
+      } catch {
+        // Ignore missing settings window targets.
+      }
+    },
+    [],
   );
 
   useEffect(() => {
@@ -134,7 +160,7 @@ const App: React.FC = () => {
   }, [desktopConfig, settingsHydrated]);
 
   useEffect(() => {
-    if (!desktopConfig || !settingsHydrated || !isDesktopRuntime()) {
+    if (isSettingsWindow || !desktopConfig || !settingsHydrated || !isDesktopRuntime()) {
       return;
     }
 
@@ -150,7 +176,7 @@ const App: React.FC = () => {
     }).catch((error) => {
       console.warn('[mdship] failed to apply workspace cache policy', error);
     });
-  }, [activeWorkspaceDir, desktopConfig, settingsHydrated]);
+  }, [activeWorkspaceDir, desktopConfig, isSettingsWindow, settingsHydrated]);
 
   useEffect(() => {
     if (!desktopConfig) {
@@ -169,7 +195,13 @@ const App: React.FC = () => {
   }, [desktopConfig]);
 
   useEffect(() => {
-    if (!isDesktopRuntime() || !isHistoryOpen || !desktopConfig || !settingsHydrated) {
+    if (
+      isSettingsWindow ||
+      !isDesktopRuntime() ||
+      !isHistoryOpen ||
+      !desktopConfig ||
+      !settingsHydrated
+    ) {
       return;
     }
 
@@ -207,10 +239,122 @@ const App: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [activeWorkspaceDir, desktopConfig, isHistoryOpen, settingsHydrated]);
+  }, [activeWorkspaceDir, desktopConfig, isHistoryOpen, isSettingsWindow, settingsHydrated]);
 
-  if (!desktopSettings || !desktopConfig) {
+  useEffect(() => {
+    if (!isDesktopRuntime()) {
+      return;
+    }
+
+    if (isSettingsWindow) {
+      let unlistenState: UnlistenFn | null = null;
+      let refreshTimeout: number | null = null;
+
+      const requestState = async () => {
+        try {
+          await emitTo(MAIN_WINDOW_LABEL, SETTINGS_WINDOW_REQUEST_STATE_EVENT);
+        } catch {
+          // Ignore when the main window is not ready yet.
+        }
+      };
+
+      const setup = async () => {
+        unlistenState = await listen<SettingsWindowSnapshot>(
+          SETTINGS_WINDOW_STATE_EVENT,
+          (event) => {
+            setDesktopSettings(normalizeDesktopSettings(event.payload.settings));
+            setActiveWorkspaceDir(event.payload.activeWorkspaceDir || null);
+          },
+        );
+
+        await requestState();
+        refreshTimeout = window.setTimeout(() => {
+          void requestState();
+        }, 300);
+      };
+
+      void setup();
+
+      return () => {
+        if (refreshTimeout !== null) {
+          window.clearTimeout(refreshTimeout);
+        }
+        if (unlistenState) {
+          unlistenState();
+        }
+      };
+    }
+
+    let disposed = false;
+    const unlistenFns: UnlistenFn[] = [];
+
+    const setup = async () => {
+      const listeners = await Promise.all([
+        listen(SETTINGS_WINDOW_REQUEST_STATE_EVENT, () => {
+          void emitSettingsWindowState({
+            settings: normalizeDesktopSettings(desktopSettings || DEFAULT_DESKTOP_SETTINGS),
+            activeWorkspaceDir,
+          });
+        }),
+        listen<DesktopSettings>(SETTINGS_WINDOW_SAVE_EVENT, (event) => {
+          setDesktopSettings(normalizeDesktopSettings(event.payload));
+        }),
+      ]);
+
+      if (disposed) {
+        for (const unlisten of listeners) {
+          unlisten();
+        }
+        return;
+      }
+
+      unlistenFns.push(...listeners);
+    };
+
+    void setup();
+
+    return () => {
+      disposed = true;
+      for (const unlisten of unlistenFns) {
+        unlisten();
+      }
+    };
+  }, [activeWorkspaceDir, desktopSettings, emitSettingsWindowState, isSettingsWindow]);
+
+  if (!desktopConfig) {
     return null;
+  }
+
+  if (isSettingsWindow) {
+    return (
+      <SettingsWindowApp
+        settings={desktopConfig.settings}
+        activeWorkspaceDir={activeWorkspaceDir}
+        onSave={async (nextSettings) => {
+          const normalizedSettings = normalizeDesktopSettings(nextSettings);
+          setDesktopSettings(normalizedSettings);
+
+          try {
+            await saveAppSettings(normalizedSettings);
+          } catch (error) {
+            console.error('[mdship] failed to save desktop settings from settings window', error);
+          }
+
+          try {
+            await emitTo(MAIN_WINDOW_LABEL, SETTINGS_WINDOW_SAVE_EVENT, normalizedSettings);
+          } catch {
+            // Ignore when the main window is already gone.
+          }
+        }}
+        onClose={() => {
+          void import('@tauri-apps/api/window')
+            .then(({ getCurrentWindow }) => getCurrentWindow().close())
+            .catch(() => {
+              // noop when running outside Tauri
+            });
+        }}
+      />
+    );
   }
 
   const handleSelectHistory = async (entry: WorkspaceHistoryEntry) => {
@@ -255,7 +399,14 @@ const App: React.FC = () => {
       onNavigateHome={() => {
         void handleNavigateHome();
       }}
-      onOpenSettings={() => setShowSettings(true)}
+      onOpenSettings={() => {
+        if (isDesktopRuntime()) {
+          void openSettingsWindow();
+          return;
+        }
+
+        setShowSettings(true);
+      }}
       isHistoryOpen={isHistoryOpen}
       onToggleHistory={() => setIsHistoryOpen((prev) => !prev)}
       renderContentOverlay={(container) => (

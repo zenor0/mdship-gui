@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { cn } from '../../lib/utils';
 import { Button } from '../Button';
 import { useDialog } from '../DialogProvider';
+import { WindowControls } from '../layout/WindowControls';
 import { Dialog, DialogContent } from '../ui/dialog';
 import { ScrollArea } from '../ui/scroll-area';
 import { Tabs } from '../ui/tabs';
@@ -58,8 +60,9 @@ interface SettingsPanelProps {
   isOpen: boolean;
   onClose: () => void;
   settings: DesktopSettings;
-  onSave: (s: DesktopSettings) => void;
+  onSave: (settings: DesktopSettings) => void | Promise<void>;
   activeWorkspaceDir?: string | null;
+  mode?: 'dialog' | 'page';
 }
 
 const MANAGED_TOOL_PATH_KEYS: Record<ManagedToolName, keyof DesktopSettings> = {
@@ -89,6 +92,18 @@ interface PendingSettingsNavigation {
 
 const normalizeSearchText = (value: string): string =>
   value.trim().toLowerCase().replace(/\s+/g, ' ');
+
+const WINDOW_DRAG_EXCLUSION_SELECTOR = [
+  'button',
+  'input',
+  'textarea',
+  'select',
+  'a',
+  '[role="button"]',
+  '[contenteditable="true"]',
+  '[data-window-control="true"]',
+  '[data-no-window-drag="true"]',
+].join(', ');
 
 const createSearchHaystack = (parts: Array<string | undefined>): string =>
   normalizeSearchText(parts.filter(Boolean).join(' '));
@@ -152,6 +167,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   settings,
   onSave,
   activeWorkspaceDir = null,
+  mode = 'dialog',
 }) => {
   const { t, i18n } = useTranslation();
   const { showAlert, showConfirm } = useDialog();
@@ -169,6 +185,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isOpeningDevtools, setIsOpeningDevtools] = useState(false);
   const [isOpeningLogDir, setIsOpeningLogDir] = useState(false);
+  const [isPersistingSettings, setIsPersistingSettings] = useState(false);
   const [cacheSummary, setCacheSummary] = useState({
     workspaceCount: 0,
     totalBytes: 0,
@@ -182,7 +199,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const installProgressRef = useRef<Record<string, ManagedToolInstallProgress>>({});
   const navigationTimeoutRef = useRef<number | null>(null);
   const highlightTimeoutRef = useRef<number | null>(null);
+  const hasPageInteractionRef = useRef(false);
   const localConfig = useMemo(() => createDesktopConfig(localSettings), [localSettings]);
+  const normalizedCurrentSettings = useMemo(() => normalizeDesktopSettings(settings), [settings]);
+  const normalizedLocalSettings = useMemo(
+    () => normalizeDesktopSettings(localSettings),
+    [localSettings],
+  );
+  const hasPendingChanges = useMemo(
+    () =>
+      (Object.keys(normalizedLocalSettings) as Array<keyof DesktopSettings>).some(
+        (key) => normalizedLocalSettings[key] !== normalizedCurrentSettings[key],
+      ),
+    [normalizedCurrentSettings, normalizedLocalSettings],
+  );
+  const isVisible = mode === 'page' ? true : isOpen;
   const resolvedSearchEntries = useMemo<ResolvedSettingsSearchEntry[]>(
     () =>
       createDesktopSettingsSearchIndex().map((entry) => {
@@ -250,16 +281,28 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const isSearchOpen = normalizedSearchQuery.length > 0;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (mode === 'page') {
+      if (!isVisible || hasPageInteractionRef.current) {
+        return;
+      }
+      setLocalSettings(settings);
+      return;
+    }
+
+    if (!isVisible) {
+      return;
+    }
+
+    hasPageInteractionRef.current = false;
     setLocalSettings(settings);
     setActiveTab('general');
     setSearchQuery('');
     setHighlightedSettingKey(null);
     setPendingNavigation(null);
-  }, [isOpen, settings]);
+  }, [isVisible, mode, settings]);
 
   useEffect(() => {
-    if (!isOpen || !isDesktopRuntime()) {
+    if (!isVisible || !isDesktopRuntime()) {
       setCacheSummary({
         workspaceCount: 0,
         totalBytes: 0,
@@ -289,12 +332,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [activeTab, isOpen]);
+  }, [activeTab, isVisible]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isVisible) return;
     void refreshManagedTools(localConfig.settings);
-  }, [isOpen, localConfig.runtime.toolInstallLocation, localConfig.runtime.toolInstallCustomRoot]);
+  }, [
+    isVisible,
+    localConfig.runtime.toolInstallLocation,
+    localConfig.runtime.toolInstallCustomRoot,
+  ]);
 
   useEffect(() => {
     installProgressRef.current = installProgressByTool;
@@ -313,7 +360,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   );
 
   useEffect(() => {
-    if (!isOpen || !isDesktopRuntime()) {
+    if (!isVisible || !isDesktopRuntime()) {
       return;
     }
 
@@ -338,7 +385,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         unlisten();
       }
     };
-  }, [isOpen]);
+  }, [isVisible]);
 
   useEffect(() => {
     if (!pendingNavigation || activeTab !== pendingNavigation.tab) {
@@ -396,13 +443,37 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     };
   }, [highlightedSettingKey]);
 
-  if (!isOpen) return null;
+  if (!isVisible) return null;
 
   const cacheUsedMB = Number((cacheSummary.totalBytes / 1024 / 1024).toFixed(1));
   const cacheLimitMB = localConfig.storage.storageLimitGB * 1024;
   const cachePercent = cacheLimitMB > 0 ? Math.min((cacheUsedMB / cacheLimitMB) * 100, 100) : 0;
 
+  const markPageInteracted = () => {
+    if (mode === 'page') {
+      hasPageInteractionRef.current = true;
+    }
+  };
+
+  const handleWindowDragMouseDown: React.MouseEventHandler<HTMLElement> = (event) => {
+    if (mode !== 'page' || event.button !== 0 || !isDesktopRuntime()) {
+      return;
+    }
+
+    const target = event.target as HTMLElement | null;
+    if (target?.closest(WINDOW_DRAG_EXCLUSION_SELECTOR)) {
+      return;
+    }
+
+    void import('@tauri-apps/api/window')
+      .then(({ getCurrentWindow }) => getCurrentWindow().startDragging())
+      .catch(() => {
+        // noop when running outside Tauri
+      });
+  };
+
   const handleChange = (key: keyof DesktopSettings, value: unknown) => {
+    markPageInteracted();
     if (key === 'mdshipPath' || key === 'toolInstallLocation' || key === 'toolInstallCustomRoot') {
       clearResolvedBinaryCache();
     }
@@ -410,6 +481,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   };
 
   const handleSelectSearchResult = (entry: ResolvedSettingsSearchEntry) => {
+    markPageInteracted();
     setActiveTab(entry.tab);
     setHighlightedSettingKey(entry.key);
     setPendingNavigation({
@@ -429,18 +501,20 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   const handleSearchKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (event) => {
     if (event.key === 'Enter' && searchResults[0]) {
+      markPageInteracted();
       event.preventDefault();
       handleSelectSearchResult(searchResults[0]);
       return;
     }
 
     if (event.key === 'Escape' && searchQuery) {
+      markPageInteracted();
       event.preventDefault();
       setSearchQuery('');
     }
   };
 
-  const handleSave = async () => {
+  const validateBeforePersist = async (): Promise<boolean> => {
     if (
       localConfig.runtime.toolInstallLocation === 'custom' &&
       !localConfig.runtime.toolInstallCustomRoot
@@ -449,10 +523,40 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         title: t('settings.runtime.installRootPickFailedTitle'),
         message: t('settings.runtime.customInstallRootRequired'),
       });
-      return;
+      return false;
     }
 
-    onSave(normalizeDesktopSettings(localSettings));
+    return true;
+  };
+
+  const persistSettings = async (): Promise<boolean> => {
+    const isValid = await validateBeforePersist();
+    if (!isValid) {
+      return false;
+    }
+
+    setIsPersistingSettings(true);
+    try {
+      await onSave(normalizedLocalSettings);
+      setLocalSettings(normalizedLocalSettings);
+      return true;
+    } finally {
+      setIsPersistingSettings(false);
+    }
+  };
+
+  const handleApply = async () => {
+    await persistSettings();
+  };
+
+  const handleConfirm = async () => {
+    if (hasPendingChanges) {
+      const persisted = await persistSettings();
+      if (!persisted) {
+        return;
+      }
+    }
+
     onClose();
   };
 
@@ -490,6 +594,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   };
 
   const applyManagedToolPath = (tool: ManagedRuntimeTool) => {
+    markPageInteracted();
     const toolName = toManagedToolName(tool.name);
     if (!toolName || !tool.binaryPath) {
       return;
@@ -578,11 +683,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       cancelText: t('settings.general.restoreCancel'),
     });
     if (confirmed) {
+      markPageInteracted();
       setLocalSettings(DEFAULT_DESKTOP_SETTINGS);
     }
   };
 
   const applyDependencyPaths = (dependencies: RuntimeCheckDependency[]) => {
+    markPageInteracted();
     setLocalSettings((previous) => {
       const next = { ...previous };
       for (const dependency of dependencies) {
@@ -980,6 +1087,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     try {
       const path = await pickDirectory();
       if (!path) return;
+      markPageInteracted();
       setLocalSettings((previous) => ({
         ...previous,
         toolInstallLocation: 'custom',
@@ -1176,59 +1284,121 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
   };
 
+  const panelContent = (
+    <Tabs
+      value={activeTab}
+      onValueChange={(value) => {
+        markPageInteracted();
+        setActiveTab(value as SettingsTab);
+      }}
+      className="flex h-full w-full"
+    >
+      <SettingsSidebar
+        searchQuery={searchQuery}
+        onSearchQueryChange={(value) => {
+          markPageInteracted();
+          setSearchQuery(value);
+        }}
+        onSearchKeyDown={handleSearchKeyDown}
+        isSearchOpen={isSearchOpen}
+        searchResults={sidebarSearchResults}
+        onSelectSearchResult={handleSelectSearchResultByKey}
+        onHeaderMouseDown={mode === 'page' ? handleWindowDragMouseDown : undefined}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-zinc-900">
+        <div
+          className="border-b border-zinc-100 px-6 py-5 dark:border-zinc-800"
+          onMouseDown={mode === 'page' ? handleWindowDragMouseDown : undefined}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+              {tabLabelMap[activeTab]}
+            </h2>
+            {mode === 'dialog' ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onClose}
+                className="text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                data-window-control="true"
+              >
+                <X className="w-5 h-5" />
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <ScrollArea className="flex-1">
+          <div className="p-8">{renderTabContent()}</div>
+        </ScrollArea>
+
+        <div
+          className="flex items-center justify-between gap-3 border-t border-zinc-100 bg-zinc-50 px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950"
+          onMouseDown={mode === 'page' ? handleWindowDragMouseDown : undefined}
+        >
+          <div className="min-w-0 flex-1" />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              onClick={onClose}
+              className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+              data-window-control="true"
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void handleApply()}
+              disabled={!hasPendingChanges}
+              isLoading={isPersistingSettings}
+              data-window-control="true"
+            >
+              {t('settings.footer.apply')}
+            </Button>
+            <Button
+              onClick={() => void handleConfirm()}
+              isLoading={isPersistingSettings}
+              data-window-control="true"
+            >
+              {t('common.confirm')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Tabs>
+  );
+
+  if (mode === 'page') {
+    return (
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-zinc-100 dark:bg-zinc-900">
+        <div
+          className="flex h-10 items-center border-b border-zinc-200 bg-zinc-50 pl-3.5 select-none dark:border-zinc-800 dark:bg-zinc-950"
+          onMouseDown={handleWindowDragMouseDown}
+        >
+          <div className="min-w-0">
+            <div className="truncate text-[13px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+              {t('common.appName')} {t('settings.title')}
+            </div>
+          </div>
+          <div className="flex-1" />
+          <WindowControls showSettingsButton={false} density="compact" />
+        </div>
+
+        <div className="flex min-h-0 flex-1 overflow-hidden">{panelContent}</div>
+      </div>
+    );
+  }
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         hideClose
-        className="h-[650px] w-full max-w-4xl overflow-hidden border-zinc-200 bg-white p-0 dark:border-zinc-800 dark:bg-zinc-900"
+        className={cn(
+          'h-[650px] w-full max-w-4xl overflow-hidden border-zinc-200 bg-white p-0 dark:border-zinc-800 dark:bg-zinc-900',
+        )}
       >
-        <Tabs
-          value={activeTab}
-          onValueChange={(value) => setActiveTab(value as SettingsTab)}
-          className="flex h-full w-full"
-        >
-          <SettingsSidebar
-            searchQuery={searchQuery}
-            onSearchQueryChange={setSearchQuery}
-            onSearchKeyDown={handleSearchKeyDown}
-            isSearchOpen={isSearchOpen}
-            searchResults={sidebarSearchResults}
-            onSelectSearchResult={handleSelectSearchResultByKey}
-          />
-
-          <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-zinc-900">
-            <div className="border-b border-zinc-100 px-6 py-5 dark:border-zinc-800">
-              <div className="flex items-start justify-between gap-4">
-                <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-                  {tabLabelMap[activeTab]}
-                </h2>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={onClose}
-                  className="text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <X className="w-5 h-5" />
-                </Button>
-              </div>
-            </div>
-
-            <ScrollArea className="flex-1">
-              <div className="p-8">{renderTabContent()}</div>
-            </ScrollArea>
-
-            <div className="flex justify-end gap-3 border-t border-zinc-100 bg-zinc-50 px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">
-              <Button
-                variant="ghost"
-                onClick={onClose}
-                className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-              >
-                {t('settings.footer.discard')}
-              </Button>
-              <Button onClick={handleSave}>{t('settings.footer.applySave')}</Button>
-            </div>
-          </div>
-        </Tabs>
+        {panelContent}
       </DialogContent>
     </Dialog>
   );

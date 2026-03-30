@@ -217,6 +217,7 @@ const zh: ResourceLanguage = {
       },
       footer: {
         discard: '放弃',
+        apply: '应用',
         applySave: '应用并保存',
       },
     },

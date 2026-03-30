@@ -232,6 +232,7 @@ const ja: ResourceLanguage = {
       },
       footer: {
         discard: '破棄',
+        apply: '適用',
         applySave: '適用して保存',
       },
     },

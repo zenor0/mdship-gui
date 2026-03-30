@@ -236,6 +236,7 @@ const en: ResourceLanguage = {
       },
       footer: {
         discard: 'Discard',
+        apply: 'Apply',
         applySave: 'Apply & Save',
       },
     },

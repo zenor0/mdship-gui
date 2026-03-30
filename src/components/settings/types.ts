@@ -26,4 +26,5 @@ export interface SettingsSidebarProps {
   isSearchOpen: boolean;
   searchResults: SettingsSearchResultItem[];
   onSelectSearchResult: (key: keyof DesktopSettings) => void;
+  onHeaderMouseDown?: React.MouseEventHandler<HTMLDivElement>;
 }

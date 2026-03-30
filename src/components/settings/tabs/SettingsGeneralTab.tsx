@@ -82,7 +82,7 @@ export const SettingsGeneralTab: React.FC<SettingsGeneralTabProps> = ({
                   key={item.id}
                   htmlFor={`theme-${item.id}`}
                   className={cn(
-                    'flex min-h-32 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border px-4 py-5 text-center transition-colors',
+                    'flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border px-2 py-2 text-center transition-colors',
                     isSelected
                       ? 'border-zinc-900 bg-zinc-900 text-zinc-50 shadow-sm dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                       : 'border-zinc-200 bg-zinc-50/80 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/50 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:bg-zinc-900',

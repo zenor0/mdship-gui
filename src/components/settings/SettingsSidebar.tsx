@@ -13,6 +13,7 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
   isSearchOpen,
   searchResults,
   onSelectSearchResult,
+  onHeaderMouseDown,
 }) => {
   const { t } = useTranslation();
 
@@ -36,8 +37,11 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
   }));
 
   return (
-    <div className="flex w-64 flex-col border-r border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950/50">
-      <div className="border-b border-zinc-200 px-6 py-5 dark:border-zinc-800">
+    <div className="flex w-64 flex-col border-r border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
+      <div
+        className="border-b border-zinc-200 px-6 py-5 dark:border-zinc-800"
+        onMouseDown={onHeaderMouseDown}
+      >
         <h2 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
           {t('settings.title')}
         </h2>

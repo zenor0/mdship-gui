@@ -3,12 +3,21 @@ import { Copy, Minus, Settings, Square, X } from 'lucide-react';
 import { getCurrentWindow, type Window as TauriWindow } from '@tauri-apps/api/window';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../Button';
+import { cn } from '../../lib/utils';
 
 interface WindowControlsProps {
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
+  showSettingsButton?: boolean;
+  density?: 'default' | 'compact';
+  className?: string;
 }
 
-export const WindowControls: React.FC<WindowControlsProps> = ({ onOpenSettings }) => {
+export const WindowControls: React.FC<WindowControlsProps> = ({
+  onOpenSettings,
+  showSettingsButton = true,
+  density = 'default',
+  className,
+}) => {
   const { t } = useTranslation();
   const tauriWindow = useMemo<TauriWindow | null>(() => {
     try {
@@ -90,25 +99,35 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ onOpenSettings }
     }
   };
 
+  const controlButtonClassName = density === 'compact' ? 'h-full w-10' : 'h-full w-12';
+
   return (
-    <div className="flex items-center h-full" data-window-control="true">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={onOpenSettings}
-        className="h-full w-12 rounded-none px-0 text-zinc-500 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-800"
-        title={t('titleBar.settings')}
-      >
-        <Settings className="w-4 h-4" />
-      </Button>
+    <div className={cn('flex h-full items-center', className)} data-window-control="true">
+      {showSettingsButton ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onOpenSettings}
+          className={cn(
+            controlButtonClassName,
+            'rounded-none px-0 text-zinc-500 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-800',
+          )}
+          title={t('titleBar.settings')}
+        >
+          <Settings className="w-4 h-4" />
+        </Button>
+      ) : null}
 
       <Button
         type="button"
         variant="ghost"
         size="icon"
         onClick={() => void handleMinimize()}
-        className="h-full w-12 rounded-none px-0 text-zinc-400 hover:bg-zinc-200 dark:text-zinc-500 dark:hover:bg-zinc-800"
+        className={cn(
+          controlButtonClassName,
+          'rounded-none px-0 text-zinc-400 hover:bg-zinc-200 dark:text-zinc-500 dark:hover:bg-zinc-800',
+        )}
         title={t('titleBar.minimize')}
       >
         <Minus className="w-4 h-4" />
@@ -119,7 +138,10 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ onOpenSettings }
         variant="ghost"
         size="icon"
         onClick={() => void handleToggleMaximize()}
-        className="h-full w-12 rounded-none px-0 text-zinc-400 hover:bg-zinc-200 dark:text-zinc-500 dark:hover:bg-zinc-800"
+        className={cn(
+          controlButtonClassName,
+          'rounded-none px-0 text-zinc-400 hover:bg-zinc-200 dark:text-zinc-500 dark:hover:bg-zinc-800',
+        )}
         title={isMaximized ? t('titleBar.restore') : t('titleBar.maximize')}
       >
         {isMaximized ? <Copy className="w-3 h-3" /> : <Square className="w-3 h-3" />}
@@ -130,7 +152,10 @@ export const WindowControls: React.FC<WindowControlsProps> = ({ onOpenSettings }
         variant="ghost"
         size="icon"
         onClick={() => void handleClose()}
-        className="h-full w-12 rounded-none px-0 text-zinc-400 hover:bg-red-500 hover:text-white dark:text-zinc-500"
+        className={cn(
+          controlButtonClassName,
+          'rounded-none px-0 text-zinc-400 hover:bg-red-500 hover:text-white dark:text-zinc-500',
+        )}
         title={t('titleBar.close')}
       >
         <X className="w-4 h-4" />
