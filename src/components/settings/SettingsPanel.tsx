@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/utils';
+import { AppIcon } from '../AppIcon';
 import { Button } from '../Button';
 import { useDialog } from '../DialogProvider';
 import { WindowControls } from '../layout/WindowControls';
@@ -1373,12 +1374,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     return (
       <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-zinc-100 dark:bg-zinc-900">
         <div
-          className="flex h-10 items-center border-b border-zinc-200 bg-zinc-50 pl-3.5 select-none dark:border-zinc-800 dark:bg-zinc-950"
+          className="flex h-11 items-center border-b border-zinc-200 bg-zinc-50 px-3.5 select-none dark:border-zinc-800 dark:bg-zinc-950"
           onMouseDown={handleWindowDragMouseDown}
         >
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-              {t('common.appName')} {t('settings.title')}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AppIcon className="size-6 rounded-md" />
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                {t('common.appName')} {t('settings.title')}
+              </div>
             </div>
           </div>
           <div className="flex-1" />

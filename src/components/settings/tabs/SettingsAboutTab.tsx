@@ -2,6 +2,7 @@ import React from 'react';
 import { ExternalLink, Github, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getSettingsSectionSchema } from '../../../shared/settings-schema';
+import { AppIcon } from '../../AppIcon';
 import { Button } from '../../Button';
 import { SettingsActions, SettingsPage, SettingsSection } from '../SettingsLayout';
 
@@ -17,9 +18,7 @@ export const SettingsAboutTab: React.FC = () => {
         icon={Info}
         className="text-center"
       >
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-zinc-900 text-white shadow-2xl dark:bg-zinc-100 dark:text-zinc-900">
-          <span className="text-3xl font-bold tracking-tighter">MD</span>
-        </div>
+        <AppIcon className="mx-auto size-20 rounded-xl shadow-2xl" alt={t('common.appName')} />
 
         <SettingsActions className="justify-center">
           <Button variant="outline" size="sm">

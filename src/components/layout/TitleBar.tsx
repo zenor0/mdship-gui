@@ -1,6 +1,7 @@
 import React from 'react';
-import { History, Package } from 'lucide-react';
+import { History } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { AppIcon } from '../AppIcon';
 import { Button } from '../Button';
 import { cn } from '../../lib/utils';
 import { WindowControls } from './WindowControls';
@@ -49,9 +50,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           className="flex h-6 items-center gap-2 rounded-md px-1.5 -ml-1.5 text-zinc-900 transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
           title={t('titleBar.home')}
         >
-          <div className="flex size-5 items-center justify-center rounded bg-zinc-900 text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900">
-            <Package className="size-3" />
-          </div>
+          <AppIcon className="size-5 rounded" />
           <span className="text-xs font-bold tracking-tight">{t('common.appName')}</span>
         </button>
 
