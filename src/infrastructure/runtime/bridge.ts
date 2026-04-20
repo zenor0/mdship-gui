@@ -148,6 +148,16 @@ export interface CleanupWorkspaceCacheResult {
   totalBytes: number;
 }
 
+export interface ResolveResourcePathsRequest {
+  roots: string[];
+  resourcePaths: string[];
+}
+
+export interface ResolvedResourcePath {
+  resourcePath: string;
+  resolvedPath: string;
+}
+
 export interface PickedTextFile {
   path: string;
   fileName: string;
@@ -311,6 +321,20 @@ export const readWorkspaceTextFile = async (path: string): Promise<string> =>
 
 export const readWorkspaceFileBase64 = async (path: string): Promise<string> =>
   invokeDesktop<string>('read_workspace_file_base64', { path }, 'readWorkspaceFileBase64');
+
+export const resolveResourcePaths = async (
+  request: ResolveResourcePathsRequest,
+): Promise<ResolvedResourcePath[]> =>
+  invokeDesktop<ResolvedResourcePath[]>(
+    'resolve_resource_paths',
+    {
+      request: {
+        roots: request.roots,
+        resourcePaths: request.resourcePaths,
+      },
+    },
+    'resolveResourcePaths',
+  );
 
 export const pickMarkdownFile = async (): Promise<PickedTextFile | null> =>
   invokeDesktop<PickedTextFile | null>('pick_markdown_file', undefined, 'pickMarkdownFile');

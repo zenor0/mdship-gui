@@ -1,6 +1,7 @@
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
 use rfd::FileDialog;
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,8 +10,8 @@ use tauri::{AppHandle, Manager};
 
 use crate::runtime::types::{
     CleanupWorkspaceCacheRequest, CleanupWorkspaceCacheResult, CreateWorkspaceOutput,
-    CreateWorkspaceRequest, WorkspaceAssetPath, WorkspaceCacheSummary, WorkspaceFileEntry,
-    WorkspaceHistoryEntry,
+    CreateWorkspaceRequest, ResolvedResourcePath, WorkspaceAssetPath, WorkspaceCacheSummary,
+    WorkspaceFileEntry, WorkspaceHistoryEntry,
 };
 
 const TEXT_PREVIEW_LIMIT_BYTES: usize = 262_144;
@@ -350,6 +351,44 @@ pub fn read_workspace_file_base64(path: &str) -> Result<String, String> {
     Ok(BASE64_STANDARD.encode(bytes))
 }
 
+pub fn resolve_resource_paths(
+    roots: &[String],
+    resource_paths: &[String],
+) -> Result<Vec<ResolvedResourcePath>, String> {
+    let normalized_roots = roots
+        .iter()
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .collect::<Vec<_>>();
+
+    let mut resolved = Vec::new();
+    let mut seen = HashSet::new();
+
+    for resource_path in resource_paths {
+        let trimmed = resource_path.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let key = trimmed.to_lowercase();
+        if !seen.insert(key) {
+            continue;
+        }
+
+        let Some(path) = resolve_resource_path_from_roots(&normalized_roots, trimmed) else {
+            continue;
+        };
+
+        resolved.push(ResolvedResourcePath {
+            resource_path: trimmed.to_string(),
+            resolved_path: path.display().to_string(),
+        });
+    }
+
+    Ok(resolved)
+}
+
 pub fn export_workspace_file(
     path: &str,
     suggested_name: Option<&str>,
@@ -458,6 +497,44 @@ pub fn export_workspace_directory(
     copy_directory_recursive(&source_dir, &target_dir)?;
 
     Ok(Some(target_dir.display().to_string()))
+}
+
+fn resolve_resource_path_from_roots(roots: &[PathBuf], resource_path: &str) -> Option<PathBuf> {
+    let trimmed = resource_path.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if looks_like_absolute_path(trimmed) {
+        let candidate = PathBuf::from(trimmed);
+        return candidate.is_file().then_some(candidate);
+    }
+
+    let relative_path = PathBuf::from(trimmed);
+    for root in roots {
+        let candidate = root.join(&relative_path);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+
+    None
+}
+
+fn looks_like_absolute_path(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if Path::new(trimmed).is_absolute() {
+        return true;
+    }
+
+    let bytes = trimmed.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\')
 }
 
 fn collect_workspace_entries(
@@ -1059,5 +1136,82 @@ fn sanitize_project_name(input: &str) -> String {
         "project".to_string()
     } else {
         compact.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_resource_paths;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct TempDirGuard {
+        path: PathBuf,
+    }
+
+    impl TempDirGuard {
+        fn new(prefix: &str) -> Self {
+            let unique = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|value| value.as_nanos())
+                .unwrap_or(0);
+            let path = std::env::temp_dir().join(format!("{prefix}-{unique}"));
+            fs::create_dir_all(&path).expect("temp dir should be created");
+            Self { path }
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    #[test]
+    fn resolve_resource_paths_finds_relative_files_with_spaces() {
+        let root = TempDirGuard::new("mdship-resource-roots");
+        let asset_dir = root.path.join("images");
+        fs::create_dir_all(&asset_dir).expect("asset dir should be created");
+        let asset_path = asset_dir.join("architecture diagram.png");
+        fs::write(&asset_path, b"png").expect("asset file should be written");
+
+        let resolved = resolve_resource_paths(
+            &[root.path.display().to_string()],
+            &[String::from("images/architecture diagram.png")],
+        )
+        .expect("resource resolution should succeed");
+
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].resource_path, "images/architecture diagram.png");
+        assert_eq!(PathBuf::from(&resolved[0].resolved_path), asset_path);
+    }
+
+    #[test]
+    fn resolve_resource_paths_prefers_the_first_matching_root() {
+        let first_root = TempDirGuard::new("mdship-resource-root-a");
+        let second_root = TempDirGuard::new("mdship-resource-root-b");
+        let relative_path = PathBuf::from("images/logo space.png");
+
+        let first_match = first_root.path.join(&relative_path);
+        let second_match = second_root.path.join(&relative_path);
+        fs::create_dir_all(first_match.parent().expect("first parent should exist"))
+            .expect("first parent dir should be created");
+        fs::create_dir_all(second_match.parent().expect("second parent should exist"))
+            .expect("second parent dir should be created");
+        fs::write(&first_match, b"first").expect("first file should be written");
+        fs::write(&second_match, b"second").expect("second file should be written");
+
+        let resolved = resolve_resource_paths(
+            &[
+                first_root.path.display().to_string(),
+                second_root.path.display().to_string(),
+            ],
+            &[relative_path.to_string_lossy().into_owned()],
+        )
+        .expect("resource resolution should succeed");
+
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(PathBuf::from(&resolved[0].resolved_path), first_match);
     }
 }

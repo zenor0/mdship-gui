@@ -30,12 +30,14 @@ import {
   pickAssetFolder,
   pickMarkdownFile,
   readWorkspaceTextFile,
+  resolveResourcePaths,
   runCheck,
   runProfiles,
   runRuntimeCommand,
   WorkspaceFileEntry,
 } from '../../infrastructure/runtime';
 import {
+  collectEncodedMarkdownResourceCandidates,
   MdshipPreflightReport,
   mergeResourcesFromPreflight,
   PreflightResourceDiagnostic,
@@ -115,6 +117,11 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 interface RuntimeProfileEntry {
   selector: string;
   format: string;
+}
+
+interface ResourceMapEntry {
+  from: string;
+  to: string;
 }
 
 const DEFAULT_TYPST_PROFILE = 'typst/default';
@@ -243,6 +250,58 @@ const dedupePaths = (paths: string[]): string[] => {
     output.push(trimmed);
   }
   return output;
+};
+
+const dedupeResourceMaps = (maps: ResourceMapEntry[]): ResourceMapEntry[] => {
+  const deduped = new Map<string, ResourceMapEntry>();
+  for (const map of maps) {
+    const from = normalizePath(map.from);
+    const to = map.to.trim();
+    if (!from || !to) continue;
+    deduped.set(from.toLowerCase(), { from, to });
+  }
+  return Array.from(deduped.values());
+};
+
+const resolveFilesystemFallbackResourceMaps = async ({
+  markdownContent,
+  resourceRoots,
+}: {
+  markdownContent: string;
+  resourceRoots: string[];
+}): Promise<ResourceMapEntry[]> => {
+  const candidates = collectEncodedMarkdownResourceCandidates(markdownContent);
+  if (candidates.length === 0) {
+    return [];
+  }
+
+  try {
+    const resolved = await resolveResourcePaths({
+      roots: dedupePaths(resourceRoots),
+      resourcePaths: candidates.map((candidate) => candidate.decodedPath),
+    });
+    const resolvedByPath = new Map(
+      resolved.map((entry) => [
+        normalizePath(entry.resourcePath).toLowerCase(),
+        entry.resolvedPath,
+      ]),
+    );
+
+    return dedupeResourceMaps(
+      candidates.flatMap((candidate) => {
+        const resolvedPath = resolvedByPath.get(normalizePath(candidate.decodedPath).toLowerCase());
+        if (!resolvedPath) {
+          return [];
+        }
+        return [{ from: candidate.requestedPath, to: resolvedPath }];
+      }),
+    );
+  } catch (error) {
+    console.warn('[mdship] failed to resolve filesystem fallback resource maps', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return [];
+  }
 };
 
 const baseName = (value: string): string => {
@@ -958,7 +1017,7 @@ export const useStudioWorkflow = ({
         getNativeFilePath(bibFile) ||
         workspace.bibliographyPath ||
         desktopConfig.cli.defaultBibliographyPath;
-      const resourceMaps = resourceSnapshot.flatMap((resource) => {
+      const explicitResourceMaps = resourceSnapshot.flatMap((resource) => {
         if (!resource.replacementAssetId || resource.ignored) return [];
         const mapped = nextAssetMap.get(resource.replacementAssetId);
         if (!mapped) return [];
@@ -972,6 +1031,11 @@ export const useStudioWorkflow = ({
         ...folderResourcePaths,
         packCwd,
       ]);
+      const fallbackResourceMaps = await resolveFilesystemFallbackResourceMaps({
+        markdownContent,
+        resourceRoots: resourcePaths,
+      });
+      const resourceMaps = dedupeResourceMaps([...fallbackResourceMaps, ...explicitResourceMaps]);
 
       const args = buildPackArgs({
         settings: desktopConfig.settings,

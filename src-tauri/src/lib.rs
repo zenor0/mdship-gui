@@ -26,6 +26,7 @@ pub fn run() {
             runtime::commands::cleanup_workspace_cache,
             runtime::commands::read_workspace_text_file,
             runtime::commands::read_workspace_file_base64,
+            runtime::commands::resolve_resource_paths,
             runtime::commands::open_main_devtools,
             runtime::commands::get_app_log_dir,
             runtime::commands::reveal_app_log_dir,

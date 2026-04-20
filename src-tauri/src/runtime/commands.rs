@@ -15,8 +15,8 @@ use crate::runtime::types::{
     CleanupWorkspaceCacheRequest, CleanupWorkspaceCacheResult, CreateWorkspaceOutput,
     CreateWorkspaceRequest, InstallManagedRuntimeToolRequest, ManagedRuntimeTool,
     ManagedToolConfig, MdshipCommandOutput, MdshipCommandRequest, MdshipStructuredError,
-    PickedAssetFolder, PickedTextFile, WorkspaceCacheSummary, WorkspaceFileEntry,
-    WorkspaceHistoryEntry,
+    PickedAssetFolder, PickedTextFile, ResolveResourcePathsRequest, ResolvedResourcePath,
+    WorkspaceCacheSummary, WorkspaceFileEntry, WorkspaceHistoryEntry,
 };
 use crate::runtime::workspace;
 
@@ -620,6 +620,13 @@ pub fn read_workspace_text_file(path: String) -> Result<String, String> {
 #[tauri::command]
 pub fn read_workspace_file_base64(path: String) -> Result<String, String> {
     workspace::read_workspace_file_base64(&path)
+}
+
+#[tauri::command]
+pub fn resolve_resource_paths(
+    request: ResolveResourcePathsRequest,
+) -> Result<Vec<ResolvedResourcePath>, String> {
+    workspace::resolve_resource_paths(&request.roots, &request.resource_paths)
 }
 
 #[tauri::command]

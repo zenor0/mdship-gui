@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   buildMarkdownResourceHints,
+  collectEncodedMarkdownResourceCandidates,
   findBestMarkdownResourceHint,
   mergeResourcesFromPreflight,
 } from './resource-preflight';
@@ -113,6 +114,34 @@ describe('resource-preflight', () => {
     });
   });
 
+  it('collects encoded markdown resource paths for filesystem fallback matching', () => {
+    const markdown = [
+      '# Demo',
+      '',
+      '![Encoded](./images/architecture%20diagram.png)',
+      '![Plain](./images/normal-diagram.png)',
+      '![Encoded Again](./images/architecture%20diagram.png)',
+    ].join('\n');
+
+    expect(collectEncodedMarkdownResourceCandidates(markdown)).toEqual([
+      {
+        requestedPath: 'images/architecture%20diagram.png',
+        decodedPath: 'images/architecture diagram.png',
+      },
+    ]);
+  });
+
+  it('generates encoded lookup candidates for markdown resources that contain spaces', () => {
+    const markdown = ['# Demo', '', '![Space](./images/architecture diagram.png)'].join('\n');
+
+    expect(collectEncodedMarkdownResourceCandidates(markdown)).toEqual([
+      {
+        requestedPath: 'images/architecture%20diagram.png',
+        decodedPath: 'images/architecture diagram.png',
+      },
+    ]);
+  });
+
   it('matches a unique basename-only markdown resource to an absolute preflight path', () => {
     const markdown = ['# Demo', '', '![Logo](logo.png)'].join('\n');
 
@@ -190,7 +219,7 @@ describe('resource-preflight', () => {
         ],
       },
       onDiagnostic: (diagnostic) => {
-        diagnostics.push(diagnostic as Record<string, unknown>);
+        diagnostics.push(diagnostic as unknown as Record<string, unknown>);
       },
     });
 
@@ -242,7 +271,7 @@ describe('resource-preflight', () => {
         ],
       },
       onDiagnostic: (diagnostic) => {
-        diagnostics.push(diagnostic as Record<string, unknown>);
+        diagnostics.push(diagnostic as unknown as Record<string, unknown>);
       },
     });
 

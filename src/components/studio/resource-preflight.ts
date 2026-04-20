@@ -25,16 +25,24 @@ type MarkdownHintSource =
 
 export interface MarkdownResourceHint {
   path: string;
+  requestedPath: string;
   comparablePath: string;
+  requestedComparablePath: string;
   segments: string[];
   lineIndex: number;
   matchText: string;
   source: MarkdownHintSource;
 }
 
+export interface EncodedMarkdownResourceCandidate {
+  requestedPath: string;
+  decodedPath: string;
+}
+
 interface MarkdownReferenceDefinition {
   label: string;
   path: string;
+  requestedPath: string;
   lineIndex: number;
   matchText: string;
 }
@@ -147,6 +155,10 @@ const decodePathIfEncoded = (value: string): string => {
   }
 };
 
+interface NormalizeResourceReferenceOptions {
+  decodeEncoded?: boolean;
+}
+
 const extractMarkdownDestination = (value: string): string => {
   const trimmed = value.trim();
   if (!trimmed) return '';
@@ -166,11 +178,16 @@ const extractMarkdownDestination = (value: string): string => {
   return trimmed;
 };
 
-export const normalizeResourceReference = (value: string): string => {
+export const normalizeResourceReference = (
+  value: string,
+  options: NormalizeResourceReferenceOptions = {},
+): string => {
+  const { decodeEncoded = true } = options;
   const trimmed = extractMarkdownDestination(value).trim();
   if (!trimmed) return '';
 
-  const decoded = decodePathIfEncoded(trimmed.replace(/^['"]|['"]$/g, ''));
+  const unquoted = trimmed.replace(/^['"]|['"]$/g, '');
+  const decoded = decodeEncoded ? decodePathIfEncoded(unquoted) : unquoted;
   const normalized = collapsePathSegments(
     decoded
       .replace(/^file:(\/\/)?/i, '')
@@ -365,13 +382,17 @@ export const buildMarkdownResourceHints = (content: string): MarkdownResourceHin
     source: MarkdownHintSource,
   ) => {
     const path = normalizeResourceReference(rawPath);
-    if (!path) return;
+    const requestedPath = normalizeResourceReference(rawPath, { decodeEncoded: false });
+    if (!path || !requestedPath) return;
 
     const comparablePath = toComparablePath(path);
+    const requestedComparablePath = toComparablePath(requestedPath);
     const comparableKey = comparablePath.toLowerCase();
     const hint: MarkdownResourceHint = {
       path,
+      requestedPath,
       comparablePath,
+      requestedComparablePath,
       segments: toPathSegments(comparablePath),
       lineIndex,
       matchText,
@@ -422,12 +443,14 @@ export const buildMarkdownResourceHints = (content: string): MarkdownResourceHin
     while ((match = markdownRefDefinitionRegex.exec(line)) !== null) {
       const label = normalizeReferenceLabel(match[1] || '');
       const path = normalizeResourceReference(match[2] || '');
-      if (!label || !path || referenceDefinitions.has(label)) {
+      const requestedPath = normalizeResourceReference(match[2] || '', { decodeEncoded: false });
+      if (!label || !path || !requestedPath || referenceDefinitions.has(label)) {
         continue;
       }
       referenceDefinitions.set(label, {
         label,
         path,
+        requestedPath,
         lineIndex: index,
         matchText: match[0],
       });
@@ -446,12 +469,12 @@ export const buildMarkdownResourceHints = (content: string): MarkdownResourceHin
   for (const usage of referenceUsages) {
     const definition = referenceDefinitions.get(usage.label);
     if (!definition) continue;
-    registerHint(definition.path, usage.lineIndex, usage.matchText, 'reference-usage');
+    registerHint(definition.requestedPath, usage.lineIndex, usage.matchText, 'reference-usage');
   }
 
   for (const definition of referenceDefinitions.values()) {
     registerHint(
-      definition.path,
+      definition.requestedPath,
       definition.lineIndex,
       definition.matchText,
       'reference-definition',
@@ -627,6 +650,33 @@ export const findBestMarkdownResourceHint = (
 ): MarkdownResourceHint | undefined => {
   const match = matchMarkdownResource(resourcePath, hints);
   return match.hint;
+};
+
+export const collectEncodedMarkdownResourceCandidates = (
+  markdownContent: string,
+): EncodedMarkdownResourceCandidate[] => {
+  const hints = buildMarkdownResourceHints(markdownContent);
+  const candidates = new Map<string, EncodedMarkdownResourceCandidate>();
+
+  for (const hint of hints.all) {
+    const requestedPath = encodeURI(hint.path);
+    if (requestedPath === hint.path) {
+      continue;
+    }
+    const key = requestedPath.toLowerCase();
+    if (!key || candidates.has(key)) {
+      continue;
+    }
+
+    candidates.set(key, {
+      requestedPath,
+      decodedPath: hint.path,
+    });
+  }
+
+  return Array.from(candidates.values()).sort((left, right) =>
+    left.requestedPath.localeCompare(right.requestedPath),
+  );
 };
 
 export const getPreflightResources = (

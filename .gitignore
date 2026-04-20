@@ -12,6 +12,7 @@ dist
 dist-ssr
 public/pdfjs-assets
 *.local
+.worktrees/
 
 # Editor directories and files
 .vscode/*

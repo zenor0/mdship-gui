@@ -174,6 +174,22 @@ pub struct CleanupWorkspaceCacheResult {
     pub total_bytes: u64,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveResourcePathsRequest {
+    #[serde(default)]
+    pub roots: Vec<String>,
+    #[serde(default)]
+    pub resource_paths: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedResourcePath {
+    pub resource_path: String,
+    pub resolved_path: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PickedTextFile {
