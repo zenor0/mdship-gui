@@ -24,3 +24,5 @@ public/pdfjs-assets
 *.njsproj
 *.sln
 *.sw?
+
+.actrc

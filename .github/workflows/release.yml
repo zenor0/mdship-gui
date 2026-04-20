@@ -1,0 +1,149 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version: lts
+          cache: ${{ !github.event.act }}
+          run-install: false
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Clean workspace package store
+        run: rm -rf .pnpm-store
+
+      - name: Check code
+        run: vp check
+
+      - name: Run tests
+        run: vp test
+
+  publish-tauri:
+    name: Release (${{ matrix.name }})
+    needs: verify
+    if: ${{ !github.event.act }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            platform: ubuntu-22.04
+            args: ''
+          - name: windows-x64
+            platform: windows-latest
+            args: ''
+          - name: macos-arm64
+            platform: macos-14
+            args: ''
+          - name: macos-x64
+            platform: macos-15-intel
+            args: ''
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version: lts
+          cache: ${{ !github.event.act }}
+          run-install: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Clean workspace package store
+        run: rm -rf .pnpm-store
+
+      - name: Validate release tag
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          app_version=$(node -e "const fs = require('fs'); const config = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8')); process.stdout.write(config.version);")
+          expected_tag="v${app_version}"
+
+          if [ "${GITHUB_REF_NAME}" != "${expected_tag}" ]; then
+            echo "::error title=Version mismatch::Expected ${expected_tag}, got ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+
+      - name: Build release bundles
+        if: github.event_name == 'workflow_dispatch'
+        uses: tauri-apps/tauri-action@v0
+        with:
+          args: ${{ matrix.args }}
+          uploadWorkflowArtifacts: ${{ !github.event.act }}
+
+      - name: Publish GitHub release
+        if: github.event_name == 'push'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: MDShip ${{ github.ref_name }}
+          releaseBody: Automated desktop release built from ${{ github.ref_name }}.
+          generateReleaseNotes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          args: ${{ matrix.args }}
+
+  publish-tauri-act:
+    name: Release Dry Run (linux-x64, act)
+    needs: verify
+    if: ${{ github.event.act }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version: lts
+          cache: ${{ !github.event.act }}
+          run-install: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Clean workspace package store
+        run: rm -rf .pnpm-store
+
+      - name: Build release bundles locally
+        run: vp run tauri:build
